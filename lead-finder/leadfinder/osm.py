@@ -6,6 +6,7 @@ and reused with attribution, unlike Google Maps content.
 """
 
 import json
+import math
 import os
 import re
 import threading
@@ -50,13 +51,12 @@ def build_query(lat: float, lon: float, radius_m: int, keywords: list[str]) -> s
     """Only businesses with a website (needed for the email lookup). Filtering on the
     website tag first keeps the query fast on the public Overpass servers."""
     rx = keyword_regex(keywords)
-    around = f"around:{radius_m},{lat:.6f},{lon:.6f}"
-    return (
-        "[out:json][timeout:60];\n(\n"
-        f'  nwr({around})["website"]["name"~"{rx}",i];\n'
-        f'  nwr({around})["contact:website"]["name"~"{rx}",i];\n'
-        ");\nout center tags;"
-    )
+    dlat = radius_m / 111_000
+    dlon = radius_m / (111_000 * max(0.2, math.cos(math.radians(lat))))
+    bbox = f"{lat - dlat:.5f},{lon - dlon:.5f},{lat + dlat:.5f},{lon + dlon:.5f}"
+    lines = "".join(f'  {kind}["{key}"]["name"~"{rx}",i]({bbox});\n'
+                    for kind in ("node", "way") for key in ("website", "contact:website"))
+    return f"[out:json][timeout:150];\n(\n{lines});\nout center tags;"
 
 
 def _overpass(query: str) -> dict:
@@ -64,7 +64,7 @@ def _overpass(query: str) -> dict:
     for url in OVERPASS_URLS:
         host = url.split("/")[2]
         try:
-            _s, _h, text, _u = net.request("POST", url, data={"data": query}, timeout=75,
+            _s, _h, text, _u = net.request("POST", url, data={"data": query}, timeout=170,
                                            headers={"Accept": "application/json"})
         except net.HttpError as exc:
             problems.append(f"{host}: HTTP {exc.status} {_short(exc.body)}")
