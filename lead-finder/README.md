@@ -24,3 +24,13 @@ Läuft lokal, Oberfläche auf Englisch. Anleitung für Ben: [SETUP_GUIDE.md](SET
 - Einstellungen und Datenbank liegen in `~/Library/Application Support/Lead Finder/`. Die Einstellungsdatei ist nur für Ben lesbar (Dateirechte 600).
 - **Mac-Build:** GitHub Actions (`.github/workflows/lead-finder-mac.yml`) baut mit PyInstaller die `.app` und legt sie als Artefakt „Lead-Finder-Mac“ ab.
 - **Tests:** `python3 -m unittest tests.test_leadfinder` läuft mit erfundenen Daten. OpenStreetMap, Firmenwebsites und GoHighLevel werden dabei lokal simuliert.
+
+## Wie viele Leads realistisch sind (Live-Test im Mac-Build, 14.12.2026)
+
+| Stadt | Firmen mit Website in OpenStreetMap (25 km) | mit veröffentlichter E-Mail |
+|---|---|---|
+| Fairhope, AL | 2 | 0 |
+| Gilbert, AZ | 5 | 3 |
+| Katy, TX | Server ausgelastet (502), kein Ergebnis | – |
+
+In OpenStreetMap stehen pro Kleinstadt nur wenige Patio-Firmen. Für 500 Mails pro Tag reicht das allein nicht. Für mehr Menge lädt Ben eine lizenzierte Firmenliste (CSV mit Name, Website, Stadt) über „Use my own company list“. Die App sucht dann die E-Mail auf der Website und übernimmt den Rest. Der Anbieter der Liste muss Speichern und Nutzung für Outreach erlauben.
