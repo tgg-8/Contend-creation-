@@ -61,7 +61,10 @@ def build_query(lat: float, lon: float, radius_m: int, keywords: list[str]) -> s
 
 def _overpass(query: str) -> dict:
     problems = []
-    for url in OVERPASS_URLS:
+    local = OVERPASS_URLS[0].startswith("http://127.0.0.1")
+    for attempt, url in enumerate(OVERPASS_URLS + OVERPASS_URLS[:1]):
+        if attempt == len(OVERPASS_URLS) and not local:
+            time.sleep(15)  # all busy: wait a moment, then try the main server once more
         host = url.split("/")[2]
         try:
             _s, _h, text, _u = net.request("POST", url, data={"data": query}, timeout=170,
