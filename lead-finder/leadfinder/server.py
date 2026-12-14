@@ -1,16 +1,19 @@
 """Local web server for the app window. Listens on 127.0.0.1 only."""
 
 import csv
+import datetime as dt
 import io
 import json
 import os
+import platform
 import secrets
+import subprocess
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import APP_NAME, VERSION, engine, osm, states
+from . import APP_NAME, VERSION, engine, maps_scraper, osm, states
 from .config import Settings, data_dir
 from .ghl import GHL, GHLError
 from .store import Store
@@ -23,6 +26,7 @@ class App:
         self.settings = settings or Settings()
         self.store = store or Store()
         self.job = engine.SearchJob(self.settings, self.store)
+        self.scraper = maps_scraper.MapsScraper()
         self.token = secrets.token_urlsafe(24)
         self.httpd = None
 
@@ -119,6 +123,26 @@ class App:
             return {"leads": self.store.history(), "log": self.store.recent_log()}
         if path == "/api/parse-companies":
             return {"companies": parse_company_csv(body.get("text", ""))}
+        # ---- Google Maps scraper ----
+        if path == "/api/scrape/parse-cities":
+            return {"cities": maps_scraper.parse_cities(body.get("text", ""))}
+        if path == "/api/scrape/start":
+            cities = maps_scraper.parse_cities("\n".join(body.get("cities", [])))
+            return self.scraper.start(cities, body.get("categories") or [maps_scraper.DEFAULT_CATEGORY],
+                                      int(body.get("max_per_search") or 60), bool(body.get("skip_known", True)))
+        if path == "/api/scrape/status":
+            return dict(self.scraper.snapshot(), folder=str(maps_scraper.output_folder()),
+                        files=scrape_files())
+        if path == "/api/scrape/stop":
+            self.scraper.stop()
+            return self.scraper.snapshot()
+        if path == "/api/scrape/resume":
+            return self.scraper.resume()
+        if path == "/api/scrape/open-folder":
+            folder = str(maps_scraper.output_folder())
+            if platform.system() == "Darwin":
+                subprocess.run(["open", folder], check=False)
+            return {"folder": folder}
         if path == "/api/quit":
             threading.Timer(0.3, self.httpd.shutdown).start()
             return {"bye": True}
@@ -159,7 +183,8 @@ class App:
                     if q.get("t", [""])[0] != app.token:
                         return self._send(403, {"error": "forbidden"})
                     name = os.path.basename(q.get("f", [""])[0])
-                    file = data_dir() / "exports" / name
+                    folder = maps_scraper.output_folder() if q.get("src", [""])[0] == "maps" else data_dir() / "exports"
+                    file = folder / name
                     if not name or not file.is_file():
                         return self._send(404, {"error": "not found"})
                     return self._send(200, file.read_bytes(), "application/octet-stream",
@@ -183,6 +208,18 @@ class App:
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         return self.httpd
+
+
+def scrape_files() -> list[dict]:
+    files = []
+    for f in sorted(maps_scraper.output_folder().glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+        try:
+            rows = max(0, sum(1 for _ in f.open(encoding="utf-8-sig")) - 1)
+        except OSError:
+            rows = 0
+        files.append({"name": f.name, "rows": rows,
+                      "modified": dt.datetime.fromtimestamp(f.stat().st_mtime).strftime("%Y-%m-%d %H:%M")})
+    return files
 
 
 def _split_values(text: str) -> list[str]:

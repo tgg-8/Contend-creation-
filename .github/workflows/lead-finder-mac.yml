@@ -19,9 +19,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install build tools
-        run: python -m pip install pyinstaller certifi
+        run: python -m pip install pyinstaller certifi playwright
       - name: Run tests (made-up data, simulated services)
-        run: NO_PROXY=127.0.0.1 python -W ignore -m unittest tests.test_leadfinder -v
+        run: NO_PROXY=127.0.0.1 python -W ignore -m unittest tests.test_leadfinder tests.test_maps_scraper -v
       - name: Live check against real OpenStreetMap (read only, sends nothing)
         continue-on-error: true
         env:
@@ -45,13 +45,40 @@ jobs:
           pyinstaller --noconfirm --windowed --name "Lead Finder" \
             --osx-bundle-identifier com.outdoorlivingscaled.leadfinder \
             --add-data "leadfinder/static:leadfinder/static" \
-            --collect-data certifi run_app.py
+            --collect-data certifi --collect-all playwright run_app.py
       - name: Smoke test the built app
         run: |
           "dist/Lead Finder.app/Contents/MacOS/Lead Finder" &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           curl -sf http://127.0.0.1:8765/ | grep -q "Lead Finder"
           pkill -f "Lead Finder.app" || true
+      - name: Live check of the built app against real Google Maps (1 city, 5 businesses)
+        continue-on-error: true
+        env:
+          LEADFINDER_HUMAN_WAIT: "45"
+          LEADFINDER_DESKTOP: ${{ runner.temp }}/desk
+        run: |
+          "dist/Lead Finder.app/Contents/MacOS/Lead Finder" &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          TOKEN=$(curl -s http://127.0.0.1:8765/ | sed -n 's/.*const TOKEN = "\([^"]*\)".*/\1/p')
+          api() { curl -s -X POST -H "X-LF-Token: $TOKEN" -H "Content-Type: application/json" -d "$2" "http://127.0.0.1:8765/api/$1"; }
+          api scrape/start '{"cities":["Fairhope, AL"],"categories":["covered patio contractor {city}"],"max_per_search":5,"skip_known":false}' >/dev/null
+          for i in $(seq 1 60); do
+            S=$(api scrape/status '{}')
+            echo "$S" | python -c "import json,sys; s=json.load(sys.stdin); print(s['status'])"
+            echo "$S" | grep -q '"running": false' && break
+            sleep 5
+          done
+          echo "$S" | python -c "import json,sys; s=json.load(sys.stdin); print('businesses:', s['businesses'], '| errors:', s['errors'])"
+          python - <<'EOF'
+          import csv, glob, os
+          for f in glob.glob(os.environ["LEADFINDER_DESKTOP"] + "/Contractors – City Scraper/*.csv"):
+              rows = list(csv.DictReader(open(f, encoding="utf-8-sig")))
+              print(os.path.basename(f), "rows:", len(rows))
+              for k in ("Business Name", "Phone", "Website", "City"):
+                  print(f"  {k}: filled in {sum(1 for r in rows if r[k])} of {len(rows)}")
+          EOF
+          api quit '{}' >/dev/null || true
       - name: Zip
         run: |
           mkdir -p out

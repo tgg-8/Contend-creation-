@@ -11,6 +11,9 @@
   header { display:flex; align-items:center; gap:16px; padding:12px 24px; background:#fff; border-bottom:1px solid var(--line); }
   header h1 { font-size:17px; margin:0; }
   nav button { border:0; background:none; padding:8px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font-size:14px; }
+  .navsep { color:#98a2b3; font-size:12px; margin:0 2px 0 14px; }
+  .big { font-size:28px; font-weight:700; }
+  .filelist td { padding:5px 8px; }
   nav button.active { background:#eef4ff; color:var(--accent); font-weight:600; }
   header .right { margin-left:auto; display:flex; gap:10px; align-items:center; color:var(--muted); font-size:13px; }
   main { max-width:1150px; margin:0 auto; padding:20px 24px 60px; }
@@ -46,18 +49,63 @@
 <header>
   <h1>Lead Finder</h1>
   <nav>
-    <button data-tab="search" class="active">1. Search</button>
-    <button data-tab="review">2. Review &amp; Send</button>
+    <button data-tab="maps" class="active">Google Maps Scraper</button>
+    <span class="navsep">Email outreach:</span>
+    <button data-tab="search">Search</button>
+    <button data-tab="review">Review &amp; Send</button>
     <button data-tab="dnc">Do-not-contact</button>
     <button data-tab="history">History</button>
     <button data-tab="settings">Settings</button>
   </nav>
-  <div class="right"><span id="statusLine"></span><button class="btn" id="quitBtn" title="Stop the app">Quit</button></div>
+  <div class="right"><span id="statusLine" style="visibility:hidden"></span><button class="btn" id="quitBtn" title="Stop the app">Quit</button></div>
 </header>
 
 <main>
+<!-- GOOGLE MAPS SCRAPER -->
+<section id="maps" class="active">
+  <div class="card">
+    <h2>1. Cities</h2>
+    <label>Paste US cities <span class="hint">one per line, best as "City, ST" (e.g. Fairhope, AL)</span></label>
+    <textarea id="mCities" style="min-height:140px" placeholder="Fairhope, AL&#10;Katy, TX&#10;Gilbert, AZ"></textarea>
+    <p class="small muted">Or upload a list: <input type="file" id="mCitiesFile" accept=".txt,.csv"> (.txt with one city per line, or .csv with "city" and "state" columns) · <b id="mCityCount">0 cities</b></p>
+  </div>
+  <div class="card">
+    <h2>2. What to search</h2>
+    <label>Search terms <span class="hint">one per line; {city} is replaced by each city</span></label>
+    <textarea id="mCats" style="min-height:60px">covered patio contractor {city}</textarea>
+    <div class="row">
+      <div><label>Max. businesses per search</label><input type="number" id="mMax" value="60" min="5" max="120"></div>
+      <div><label>&nbsp;</label><label class="check"><input type="checkbox" id="mSkip" checked> Skip businesses already saved in earlier CSV files</label></div>
+    </div>
+    <p class="small muted" id="mPlan"></p>
+    <p><button class="btn primary" id="mStart">Start</button>
+       <button class="btn" id="mStop" style="display:none">Stop</button>
+       <button class="btn" id="mResume" style="display:none">Resume</button>
+       <button class="btn" id="mOpen">Open folder</button></p>
+    <div id="mMsg"></div>
+  </div>
+  <div class="card">
+    <h2>3. Progress</h2>
+    <div class="stats">
+      <div><b id="mBiz" class="big">0</b><span class="muted">businesses saved</span></div>
+      <div><b id="mDone" class="big">0 / 0</b><span class="muted">searches done</span></div>
+      <div><b id="mDup" class="big">0</b><span class="muted">duplicates skipped</span></div>
+    </div>
+    <div class="bar"><i id="mBar"></i></div>
+    <p id="mStatus" class="muted">Ready.</p>
+    <div id="mHuman"></div>
+    <table><thead><tr><th>Business</th><th>Phone</th><th>Website</th><th>City</th></tr></thead><tbody id="mRecent"></tbody></table>
+    <details class="small" id="mErrBox" style="display:none"><summary>Problems (<span id="mErrN">0</span>)</summary><ul id="mErrs"></ul></details>
+  </div>
+  <div class="card">
+    <h2>CSV files <span class="hint" id="mFolder"></span></h2>
+    <table class="filelist"><tbody id="mFiles"></tbody></table>
+  </div>
+  <p class="small muted">A Google Chrome window opens and does the searches at a normal human pace. Leave it open; you can keep working in other windows. If Google asks you to confirm you're human, solve it in that window and the scraper continues.</p>
+</section>
+
 <!-- SEARCH -->
-<section id="search" class="active">
+<section id="search">
   <div class="card">
     <h2>Find businesses</h2>
     <div class="row">
@@ -212,6 +260,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b
 function showTab(id) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === id));
+  $("#statusLine").style.visibility = id === "maps" ? "hidden" : "visible";
   if (id === "dnc") loadDnc();
   if (id === "history") loadHistory();
   if (id === "review") renderReview();
@@ -238,7 +287,7 @@ async function refresh(state) {
   $("#capDue").textContent = c.followups_due; $("#capSent").textContent = c.sent_today;
   box($("#pausedMsg"), "bad", STATE.paused ? `Sending is paused: ${esc(STATE.paused)}. Fix the cause, then resume under History.` : "");
   $("#statusLine").textContent = STATE.paused ? "Paused" : `${c.new_allowed} new contacts allowed today`;
-  $("#attribution").textContent = STATE.attribution + " · Lead Finder " + STATE.version;
+  $("#attribution").textContent = "Lead Finder " + STATE.version + " · Email outreach: " + STATE.attribution;
   renderBlockers();
 }
 
@@ -399,6 +448,55 @@ $("#testGhl").onclick = async () => {
   const r = await api("/api/test-ghl"); box($("#ghlMsg"), r.ok ? "ok" : "bad", esc(r.message));
 };
 $("#quitBtn").onclick = async () => { if (confirm("Quit Lead Finder?")) { await api("/api/quit"); document.body.innerHTML = "<main><div class='card'>Lead Finder has stopped. You can close this tab.</div></main>"; } };
+
+// ---- Google Maps scraper
+let mTimer = null;
+function mCities() { return $("#mCities").value.split("\n").map(x => x.trim()).filter(Boolean); }
+function mCats() { return $("#mCats").value.split("\n").map(x => x.trim()).filter(Boolean); }
+function mPlan() {
+  const n = mCities().length, c = Math.max(1, mCats().length);
+  $("#mCityCount").textContent = `${n} ${n === 1 ? "city" : "cities"}`;
+  const q = n * c, mins = Math.round(q * (+$("#mMax").value || 60) * 0.08 + q * 0.3);
+  $("#mPlan").textContent = n ? `${q} searches. Rough time: ${mins < 90 ? mins + " minutes" : Math.round(mins / 60) + " hours"} (depends on how many businesses Google shows).` : "";
+  localStorage.setItem("lf_mcities", $("#mCities").value); localStorage.setItem("lf_mcats", $("#mCats").value);
+}
+["#mCities", "#mCats", "#mMax"].forEach(id => $(id).addEventListener("input", mPlan));
+$("#mCitiesFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = await api("/api/scrape/parse-cities", {text: await f.text()});
+  $("#mCities").value = r.cities.join("\n"); mPlan();
+};
+$("#mStart").onclick = async () => {
+  box($("#mMsg"));
+  if (!mCities().length) return box($("#mMsg"), "bad", "Add at least one city first.");
+  try {
+    await api("/api/scrape/start", {cities: mCities(), categories: mCats(), max_per_search: $("#mMax").value, skip_known: $("#mSkip").checked});
+    mPoll();
+  } catch (e) { box($("#mMsg"), "bad", esc(e.message)); }
+};
+$("#mStop").onclick = async () => { await api("/api/scrape/stop"); mPoll(); };
+$("#mResume").onclick = async () => { try { await api("/api/scrape/resume"); mPoll(); } catch (e) { box($("#mMsg"), "bad", esc(e.message)); } };
+$("#mOpen").onclick = async () => { const r = await api("/api/scrape/open-folder"); box($("#mMsg"), "ok", "Folder: " + esc(r.folder)); };
+async function mPoll() {
+  clearTimeout(mTimer);
+  const s = await api("/api/scrape/status");
+  $("#mBiz").textContent = s.businesses; $("#mDup").textContent = s.skipped_duplicates;
+  $("#mDone").textContent = `${s.queries_done} / ${s.queries_total}`;
+  $("#mBar").style.width = s.queries_total ? (100 * s.queries_done / s.queries_total) + "%" : "0";
+  $("#mStatus").textContent = s.status;
+  box($("#mHuman"), "warn", s.waiting_for_human ? "⚠️ Google wants to check that you're human. Please switch to the Chrome window and solve it. The scraper waits and then continues by itself." : "");
+  $("#mStart").style.display = s.running ? "none" : ""; $("#mStop").style.display = s.running ? "" : "none";
+  $("#mResume").style.display = !s.running && s.can_resume ? "" : "none";
+  $("#mRecent").innerHTML = s.recent.map(r => `<tr><td>${esc(r["Business Name"])}</td><td>${esc(r.Phone)}</td><td class="small">${esc(r.Website)}</td><td>${esc(r.City)}</td></tr>`).join("");
+  $("#mErrBox").style.display = s.errors.length ? "" : "none"; $("#mErrN").textContent = s.errors.length;
+  $("#mErrs").innerHTML = s.errors.map(e => `<li>${esc(e)}</li>`).join("");
+  $("#mFolder").textContent = "saved in " + s.folder;
+  $("#mFiles").innerHTML = s.files.map(f => `<tr><td>${esc(f.name)}</td><td class="muted">${f.rows} businesses</td><td class="muted">${esc(f.modified)}</td><td><a href="/download?src=maps&t=${TOKEN}&f=${encodeURIComponent(f.name)}">Download</a></td></tr>`).join("") || '<tr><td class="muted">No files yet.</td></tr>';
+  if (s.running) mTimer = setTimeout(mPoll, 1500);
+}
+$("#mCities").value = localStorage.getItem("lf_mcities") || "";
+$("#mCats").value = localStorage.getItem("lf_mcats") || "covered patio contractor {city}";
+mPlan(); mPoll();
 
 refresh().catch(e => document.body.insertAdjacentHTML("afterbegin", `<div class="msg bad">${esc(e.message)}</div>`));
 </script>
