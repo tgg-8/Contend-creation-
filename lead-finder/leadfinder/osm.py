@@ -60,14 +60,28 @@ def build_query(lat: float, lon: float, radius_m: int, keywords: list[str]) -> s
 
 
 def _overpass(query: str) -> dict:
-    last = None
+    problems = []
     for url in OVERPASS_URLS:
+        host = url.split("/")[2]
         try:
-            _s, _h, text, _u = net.request("POST", url, data={"data": query}, timeout=75)
+            _s, _h, text, _u = net.request("POST", url, data={"data": query}, timeout=75,
+                                           headers={"Accept": "application/json"})
+        except net.HttpError as exc:
+            problems.append(f"{host}: HTTP {exc.status} {_short(exc.body)}")
+            continue
+        except OSError as exc:  # busy or down: try the next server
+            problems.append(f"{host}: {type(exc).__name__}")
+            continue
+        try:
             return json.loads(text)
-        except (OSError, ValueError, net.HttpError) as exc:  # busy or down: try the next server
-            last = exc
-    raise ConnectionError(f"OpenStreetMap search servers are busy right now, try again later ({last})")
+        except ValueError:
+            problems.append(f"{host}: unexpected answer {_short(text)}")
+    raise ConnectionError("OpenStreetMap search servers are busy right now, try again later. "
+                          + "; ".join(problems))
+
+
+def _short(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()[:160]
 
 
 def search(city: str, state: str, keywords: list[str], radius_km: float):
