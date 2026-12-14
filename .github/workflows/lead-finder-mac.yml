@@ -1,0 +1,61 @@
+name: Build Lead Finder (Mac)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "lead-finder/**"
+      - ".github/workflows/lead-finder-mac.yml"
+
+jobs:
+  build:
+    runs-on: macos-14   # Apple Silicon
+    defaults:
+      run:
+        working-directory: lead-finder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install pyinstaller certifi
+      - name: Run tests (made-up data, simulated services)
+        run: NO_PROXY=127.0.0.1,127.0.0.2 python -W ignore -m unittest tests.test_leadfinder -v
+      - name: Live check against real OpenStreetMap (read only, sends nothing)
+        continue-on-error: true
+        env:
+          LEADFINDER_DATA_DIR: ${{ runner.temp }}/lf-live
+        run: |
+          python - <<'EOF'
+          from leadfinder import osm, emails
+          from leadfinder.config import DEFAULTS
+          kws = DEFAULTS["industries"]["covered patios"]
+          found = osm.search("Fairhope", "Alabama", kws, 25)
+          print(f"OpenStreetMap: {len(found)} businesses near Fairhope, AL")
+          with_site = [b for b in found if b["website"]][:5]
+          for b in with_site:
+              r = emails.find_email(b["website"])
+              print(f"- {b['name']}: {'email found' if r['email'] else r['note']}")
+          EOF
+      - name: Build app
+        run: |
+          pyinstaller --noconfirm --windowed --name "Lead Finder" \
+            --osx-bundle-identifier com.outdoorlivingscaled.leadfinder \
+            --add-data "leadfinder/static:leadfinder/static" \
+            --collect-data certifi run_app.py
+      - name: Smoke test the built app
+        run: |
+          "dist/Lead Finder.app/Contents/MacOS/Lead Finder" &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/ | grep -q "Lead Finder"
+          pkill -f "Lead Finder.app" || true
+      - name: Zip
+        run: |
+          mkdir -p out
+          ditto -c -k --keepParent "dist/Lead Finder.app" "out/Lead Finder (Mac).zip"
+          cp SETUP_GUIDE.md out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lead-Finder-Mac
+          path: lead-finder/out/

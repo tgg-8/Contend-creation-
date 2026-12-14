@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Finder</title>
+<style>
+  :root { --ink:#1d2330; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --accent:#1f6feb; --ok:#1a7f37; --warn:#b54708; --bad:#c62828; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  nav button { border:0; background:none; padding:8px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font-size:14px; }
+  nav button.active { background:#eef4ff; color:var(--accent); font-weight:600; }
+  header .right { margin-left:auto; display:flex; gap:10px; align-items:center; color:var(--muted); font-size:13px; }
+  main { max-width:1150px; margin:0 auto; padding:20px 24px 60px; }
+  section { display:none; } section.active { display:block; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  label { display:block; font-weight:600; margin:10px 0 4px; font-size:13px; }
+  .hint { color:var(--muted); font-size:12.5px; font-weight:400; }
+  input[type=text], input[type=password], input[type=number], select, textarea { width:100%; padding:8px 10px; border:1px solid #d0d5dd; border-radius:6px; font:inherit; background:#fff; }
+  textarea { min-height:70px; resize:vertical; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; }
+  button.btn { padding:9px 16px; border-radius:7px; border:1px solid #d0d5dd; background:#fff; cursor:pointer; font:inherit; font-weight:600; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.send { background:var(--ok); border-color:var(--ok); color:#fff; font-size:15px; padding:11px 22px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:20px; font-size:11.5px; background:#f2f4f7; color:var(--muted); }
+  .pill.ready { background:#e7f6ec; color:var(--ok); }
+  .msg { padding:10px 12px; border-radius:7px; margin:10px 0; font-size:13.5px; }
+  .msg.bad { background:#fdecec; color:var(--bad); } .msg.warn { background:#fff4e5; color:var(--warn); } .msg.ok { background:#e7f6ec; color:var(--ok); }
+  .preview { white-space:pre-wrap; background:#fafbfc; border:1px solid var(--line); border-radius:7px; padding:12px; font-family:inherit; }
+  .stats { display:flex; gap:22px; flex-wrap:wrap; } .stats div b { display:block; font-size:20px; }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+  .check { display:flex; gap:8px; align-items:flex-start; font-weight:400; margin:8px 0; }
+  .check input { margin-top:3px; }
+  .bar { height:6px; background:#eef0f3; border-radius:4px; overflow:hidden; margin:8px 0; } .bar i { display:block; height:100%; background:var(--accent); width:0; }
+  footer { color:var(--muted); font-size:12px; text-align:center; padding:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lead Finder</h1>
+  <nav>
+    <button data-tab="search" class="active">1. Search</button>
+    <button data-tab="review">2. Review &amp; Send</button>
+    <button data-tab="dnc">Do-not-contact</button>
+    <button data-tab="history">History</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+  <div class="right"><span id="statusLine"></span><button class="btn" id="quitBtn" title="Stop the app">Quit</button></div>
+</header>
+
+<main>
+<!-- SEARCH -->
+<section id="search" class="active">
+  <div class="card">
+    <h2>Find businesses</h2>
+    <div class="row">
+      <div><label>Industry</label><input type="text" id="industry" list="industryList"><datalist id="industryList"></datalist></div>
+      <div><label>State</label><select id="state"></select></div>
+      <div><label>Search radius around each city (km)</label><input type="number" id="radius" min="2" max="80"></div>
+    </div>
+    <label>Cities <span class="hint">one per line, e.g. small towns in the chosen state</span></label>
+    <textarea id="cities" placeholder="Fairhope&#10;Daphne&#10;Foley"></textarea>
+    <p class="small muted">Or load a file: <input type="file" id="citiesFile" accept=".txt,.csv"> (one city per line)</p>
+    <details class="small"><summary>Use my own company list instead (CSV with name, website, city)</summary>
+      <p class="muted">For lists you put together yourself or licensed from a data provider. Do not paste data copied from Google Maps.</p>
+      <input type="file" id="companiesFile" accept=".csv"> <span id="companiesInfo" class="muted"></span>
+    </details>
+    <p><button class="btn primary" id="searchBtn">Search</button> <button class="btn" id="cancelBtn" style="display:none">Cancel</button></p>
+    <div id="searchMsg"></div>
+    <div class="bar" id="bar" style="display:none"><i></i></div>
+    <p id="progress" class="muted"></p>
+  </div>
+  <p class="small muted">Businesses come from OpenStreetMap. Emails are only taken if the company publishes them on its own website. Nothing is guessed.</p>
+</section>
+
+<!-- REVIEW -->
+<section id="review">
+  <div class="card">
+    <h2>Today</h2>
+    <div class="stats">
+      <div><b id="capNew">0</b><span class="muted">new contacts allowed today</span></div>
+      <div><b id="capLimit">0</b><span class="muted">email limit today (ramps up slowly)</span></div>
+      <div><b id="capDue">0</b><span class="muted">follow-ups due today</span></div>
+      <div><b id="capSent">0</b><span class="muted">sent today</span></div>
+    </div>
+    <div id="pausedMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Leads <span class="hint" id="leadCount"></span></h2>
+    <label class="check"><input type="checkbox" id="showAll"> Show skipped businesses too (no email, already contacted, ...)</label>
+    <table><thead><tr><th><input type="checkbox" id="selAll" checked></th><th>Business</th><th>City</th><th>Email</th><th>Where found</th><th>Status</th></tr></thead>
+    <tbody id="leadRows"><tr><td colspan="6" class="muted">Run a search first.</td></tr></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>Message preview <span class="hint">(first selected lead; edit the text in Settings)</span></h2>
+    <div id="previewBox" class="muted">Select a lead to see the preview.</div>
+  </div>
+
+  <div class="card">
+    <h2>Send</h2>
+    <p class="muted small">Send creates the selected contacts in GoHighLevel with their tags and starts your workflow.
+      The workflow sends email 1 now, follow-ups after 3 and 7 days, and stops when they reply or unsubscribe. Nothing is sent until you click Send.</p>
+    <div id="blockers"></div>
+    <p><button class="btn send" id="sendBtn" disabled>Send</button>
+       <button class="btn" id="exportBtn">Export CSV instead</button></p>
+    <div id="sendMsg"></div>
+  </div>
+</section>
+
+<!-- DNC -->
+<section id="dnc">
+  <div class="card">
+    <h2>Do-not-contact list</h2>
+    <p class="muted small">Emails or whole domains that must never be contacted. Unsubscribes, bounces and spam complaints from GoHighLevel are added automatically before each send.</p>
+    <textarea id="dncInput" placeholder="name@company.com&#10;company.com"></textarea>
+    <p><button class="btn primary" id="dncAdd">Add</button></p>
+    <table><thead><tr><th>Email / domain</th><th>Reason</th><th>Added</th><th></th></tr></thead><tbody id="dncRows"></tbody></table>
+  </div>
+</section>
+
+<!-- HISTORY -->
+<section id="history">
+  <div class="card">
+    <h2>Health check</h2>
+    <p class="muted small">Reads the tags your workflow sets on bounces, spam complaints and unsubscribes. Sending pauses automatically when a rate is too high.</p>
+    <p><button class="btn" id="healthBtn">Check now</button> <button class="btn" id="pauseBtn">Pause sending</button> <button class="btn" id="resumeBtn">Resume sending</button></p>
+    <div id="healthMsg"></div>
+  </div>
+  <div class="card"><h2>Contacted</h2><table><thead><tr><th>Date</th><th>Business</th><th>Email</th><th>City</th><th>How</th></tr></thead><tbody id="histRows"></tbody></table></div>
+  <div class="card"><h2>Activity log</h2><table><tbody id="logRows"></tbody></table></div>
+</section>
+
+<!-- SETTINGS -->
+<section id="settings">
+  <div class="card">
+    <h2>GoHighLevel</h2>
+    <p class="muted small">Stored only on this Mac. Create the token in GoHighLevel: Settings &gt; Private Integrations.</p>
+    <div class="row">
+      <div><label>Private Integration token</label><input type="password" data-key="ghl_token" autocomplete="off"></div>
+      <div><label>Location ID <span class="hint">(Settings &gt; Business Profile)</span></label><input type="text" data-key="ghl_location_id"></div>
+      <div><label>Workflow ID <span class="hint">(from the workflow URL)</span></label><input type="text" data-key="ghl_workflow_id"></div>
+    </div>
+    <p><button class="btn" id="testGhl">Test connection</button></p><div id="ghlMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Sender (CAN-SPAM)</h2>
+    <div class="row">
+      <div><label>Sending address <span class="hint">on your own domain, e.g. ben@outdoorlivingscaled.com</span></label><input type="text" data-key="sending_email"></div>
+      <div><label>Reply-to</label><input type="text" data-key="reply_to"></div>
+    </div>
+    <label>Postal address <span class="hint">required, shown in every email</span></label>
+    <textarea data-key="postal_address" placeholder="Street, City, State ZIP"></textarea>
+    <label class="check"><input type="checkbox" data-key="confirm_domain_authenticated"> SPF, DKIM and DMARC are set up for my sending domain, and GoHighLevel sends from it (not from Gmail).</label>
+    <label class="check"><input type="checkbox" data-key="confirm_unsubscribe_in_workflow"> Every email in my GoHighLevel workflow contains an unsubscribe link.</label>
+  </div>
+
+  <div class="card">
+    <h2>Messages <span class="hint">{City} is replaced automatically, {PostalAddress} in the signature</span></h2>
+    <label>Subject</label><input type="text" data-key="subject">
+    <label>Email 1 (day 0)</label><textarea data-key="message_1"></textarea>
+    <label>Email 2 (day 3, only if no reply)</label><textarea data-key="message_2"></textarea>
+    <label>Email 3 (day 7, only if no reply) <span class="hint">leave empty to skip</span></label><textarea data-key="message_3"></textarea>
+    <label>Signature</label><textarea data-key="signature"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>Volume and safety</h2>
+    <div class="row">
+      <div><label>Emails on first day</label><input type="number" data-key="start_per_day"></div>
+      <div><label>Increase per sending day (%)</label><input type="number" data-key="increase_percent"></div>
+      <div><label>Maximum emails per day</label><input type="number" data-key="max_emails_per_day"></div>
+      <div><label>Pause at bounce rate above (%)</label><input type="number" step="0.1" data-key="max_bounce_rate"></div>
+      <div><label>Pause at spam complaint rate above (%)</label><input type="number" step="0.05" data-key="max_complaint_rate"></div>
+      <div><label>Default search radius (km)</label><input type="number" data-key="search_radius_km"></div>
+    </div>
+    <div class="row">
+      <div><label>Bounce tag</label><input type="text" data-key="bounce_tag"></div>
+      <div><label>Spam complaint tag</label><input type="text" data-key="complaint_tag"></div>
+      <div><label>Unsubscribe tag</label><input type="text" data-key="unsubscribe_tag"></div>
+    </div>
+  </div>
+  <p><button class="btn primary" id="saveBtn">Save settings</button> <span id="saveMsg" class="muted"></span></p>
+</section>
+</main>
+<footer id="attribution"></footer>
+
+<script>
+const TOKEN = "__TOKEN__";
+let STATE = null, RESULTS = [], selected = new Set(), pollTimer = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, body = {}) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-LF-Token": TOKEN}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({error: "No answer from the app"}));
+  if (!r.ok) throw new Error(data.error || ("Error " + r.status));
+  return data;
+}
+const box = (el, cls, html) => { el.innerHTML = html ? `<div class="msg ${cls}">${html}</div>` : ""; };
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(id) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === id));
+  if (id === "dnc") loadDnc();
+  if (id === "history") loadHistory();
+  if (id === "review") renderReview();
+}
+
+async function refresh(state) {
+  STATE = state || await api("/api/state");
+  const s = STATE.settings;
+  if (!$("#state").options.length) {
+    $("#state").innerHTML = STATE.states.map(n => `<option>${esc(n)}</option>`).join("");
+    $("#industry").value = s.default_industry;
+    $("#radius").value = s.search_radius_km;
+    $("#industryList").innerHTML = Object.keys(s.industries).map(n => `<option value="${esc(n)}">`).join("");
+    const last = localStorage.getItem("lf_state"); if (last) $("#state").value = last;
+    $("#cities").value = localStorage.getItem("lf_cities") || "";
+  }
+  document.querySelectorAll("[data-key]").forEach(el => {
+    if (document.activeElement === el) return;
+    const v = s[el.dataset.key];
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
+  });
+  const c = STATE.capacity;
+  $("#capNew").textContent = c.new_allowed; $("#capLimit").textContent = c.limit;
+  $("#capDue").textContent = c.followups_due; $("#capSent").textContent = c.sent_today;
+  box($("#pausedMsg"), "bad", STATE.paused ? `Sending is paused: ${esc(STATE.paused)}. Fix the cause, then resume under History.` : "");
+  $("#statusLine").textContent = STATE.paused ? "Paused" : `${c.new_allowed} new contacts allowed today`;
+  $("#attribution").textContent = STATE.attribution + " · Lead Finder " + STATE.version;
+  renderBlockers();
+}
+
+function renderBlockers() {
+  const b = STATE.send_blockers.slice();
+  if (STATE.paused) b.push("Sending is paused.");
+  box($("#blockers"), "bad", b.length ? "Send is locked until this is done:<br>• " + b.map(esc).join("<br>• ") : "");
+  $("#sendBtn").disabled = b.length > 0 || selectedReady().length === 0;
+}
+
+// ---- search
+$("#citiesFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const lines = (await f.text()).split(/\r?\n/).map(l => l.split(",")[0].trim()).filter(Boolean);
+  $("#cities").value = lines.filter(l => !/^city$/i.test(l)).join("\n");
+};
+let COMPANIES = null;
+$("#companiesFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) { COMPANIES = null; $("#companiesInfo").textContent = ""; return; }
+  const r = await api("/api/parse-companies", {text: await f.text()});
+  COMPANIES = r.companies;
+  $("#companiesInfo").textContent = `${COMPANIES.length} companies loaded. Cities are taken from the file.`;
+};
+
+$("#searchBtn").onclick = async () => {
+  box($("#searchMsg"));
+  localStorage.setItem("lf_state", $("#state").value);
+  localStorage.setItem("lf_cities", $("#cities").value);
+  try {
+    await api("/api/search", {industry: $("#industry").value, state: $("#state").value,
+      cities: $("#cities").value.split("\n"), radius_km: $("#radius").value, companies: COMPANIES});
+    selected = new Set(); RESULTS = [];
+    $("#searchBtn").disabled = true; $("#cancelBtn").style.display = ""; $("#bar").style.display = "";
+    pollTimer = setInterval(poll, 1200); poll();
+  } catch (e) { box($("#searchMsg"), "bad", esc(e.message)); }
+};
+$("#cancelBtn").onclick = () => api("/api/cancel");
+
+async function poll() {
+  const j = await api("/api/job");
+  $("#progress").textContent = j.progress + (j.total ? ` (${j.done}/${j.total} websites)` : "");
+  $("#bar i").style.width = j.total ? (100 * j.done / j.total) + "%" : "5%";
+  if (j.errors.length) box($("#searchMsg"), "warn", j.errors.map(esc).join("<br>"));
+  RESULTS = j.results;
+  if (!j.running) {
+    clearInterval(pollTimer); pollTimer = null;
+    $("#searchBtn").disabled = false; $("#cancelBtn").style.display = "none"; $("#bar").style.display = "none";
+    RESULTS.filter(r => r.status === "ready").forEach(r => selected.add(r.id));
+    const n = RESULTS.filter(r => r.status === "ready").length;
+    $("#progress").innerHTML = esc(j.progress) + (n ? ` <a href="#" onclick="showTab('review');return false">Review ${n} leads →</a>` : "");
+  }
+}
+
+// ---- review
+const LABEL = {ready: "Ready", no_email: "No email on website", no_website: "No website", contacted: "Already contacted",
+  suppressed: "Do-not-contact", duplicate: "Duplicate", skipped: "Skipped", error: "Error"};
+function selectedReady() { return RESULTS.filter(r => r.status === "ready" && selected.has(r.id)); }
+function renderReview() {
+  const all = $("#showAll").checked;
+  const rows = RESULTS.filter(r => all || r.status === "ready");
+  const ready = RESULTS.filter(r => r.status === "ready").length;
+  $("#leadCount").textContent = RESULTS.length ? `${ready} ready · ${selectedReady().length} selected · ${RESULTS.length - ready} skipped` : "";
+  $("#leadRows").innerHTML = rows.length ? rows.map(r => `<tr>
+    <td>${r.status === "ready" ? `<input type="checkbox" data-id="${r.id}" ${selected.has(r.id) ? "checked" : ""}>` : ""}</td>
+    <td>${esc(r.name)}<br><span class="small muted">${r.website ? `<a href="${esc(r.website)}" target="_blank" rel="noopener">${esc(r.domain)}</a>` : ""}</span></td>
+    <td>${esc(r.city)}</td><td>${esc(r.email || "")}</td>
+    <td class="small">${r.email_page ? `<a href="${esc(r.email_page)}" target="_blank" rel="noopener">page</a> ` : ""}<span class="muted">${esc(r.note || "")}</span></td>
+    <td><span class="pill ${r.status === "ready" ? "ready" : ""}">${esc(LABEL[r.status] || r.status)}</span></td></tr>`).join("")
+    : `<tr><td colspan="6" class="muted">${RESULTS.length ? "No leads with a published email in this search." : "Run a search first."}</td></tr>`;
+  document.querySelectorAll("#leadRows input[type=checkbox]").forEach(cb => cb.onchange = () => {
+    cb.checked ? selected.add(+cb.dataset.id) : selected.delete(+cb.dataset.id); renderReview(); });
+  renderBlockers(); preview();
+}
+$("#showAll").onchange = renderReview;
+$("#selAll").onchange = e => { RESULTS.filter(r => r.status === "ready").forEach(r => e.target.checked ? selected.add(r.id) : selected.delete(r.id)); renderReview(); };
+
+async function preview() {
+  const first = selectedReady()[0];
+  if (!first) { $("#previewBox").innerHTML = '<span class="muted">Select a lead to see the preview.</span>'; return; }
+  const p = (await api("/api/preview", {ids: [first.id]})).previews[0];
+  $("#previewBox").innerHTML = `<p class="small muted">To: ${esc(first.email)} · From: ${esc(STATE.settings.sender_name)} &lt;${esc(STATE.settings.sending_email || "set in Settings")}&gt; · Reply-to: ${esc(STATE.settings.reply_to)}<br>Tags: ${p.tags.map(esc).join(", ")}</p>
+    <label>Subject</label><div class="preview">${esc(p.outreach_subject)}</div>
+    <label>Email 1 (now)</label><div class="preview">${esc(p.outreach_message_1)}\n\n[Unsubscribe link from your GoHighLevel email]</div>
+    ${p.outreach_message_2 ? `<label>Email 2 (after 3 days, if no reply)</label><div class="preview">${esc(p.outreach_message_2)}</div>` : ""}
+    ${p.outreach_message_3 ? `<label>Email 3 (after 7 days, if no reply)</label><div class="preview">${esc(p.outreach_message_3)}</div>` : ""}`;
+}
+
+$("#sendBtn").onclick = async () => {
+  const leads = selectedReady(); const cap = STATE.capacity.new_allowed;
+  const n = Math.min(leads.length, cap);
+  if (!confirm(`Send to ${n} business${n === 1 ? "" : "es"} now?\n\nThey will be created in GoHighLevel and your workflow starts emailing them.` +
+      (leads.length > cap ? `\n\n${leads.length - cap} more stay in the list because of today's limit.` : ""))) return;
+  $("#sendBtn").disabled = true; box($("#sendMsg"), "warn", "Sending to GoHighLevel...");
+  try {
+    const r = await api("/api/send", {ids: leads.map(l => l.id), confirm: true});
+    const parts = [];
+    if (r.blockers.length) parts.push(["bad", r.blockers.map(esc).join("<br>")]);
+    if (r.sent.length) parts.push(["ok", `${r.sent.length} contacts handed to GoHighLevel.`]);
+    if ((r.failed || []).length) parts.push(["bad", "Failed:<br>" + r.failed.map(f => esc(f.name + ": " + f.error)).join("<br>")]);
+    if ((r.warnings || []).length) parts.push(["warn", r.warnings.map(esc).join("<br>")]);
+    $("#sendMsg").innerHTML = parts.map(([c, h]) => `<div class="msg ${c}">${h}</div>`).join("");
+    const done = new Set(r.sent.map(x => x.id));
+    RESULTS.forEach(x => { if (done.has(x.id)) { x.status = "contacted"; x.note = "Sent just now"; selected.delete(x.id); } });
+    await refresh(r.state); renderReview();
+  } catch (e) { box($("#sendMsg"), "bad", esc(e.message)); renderBlockers(); }
+};
+
+$("#exportBtn").onclick = async () => {
+  const leads = selectedReady(); if (!leads.length) return box($("#sendMsg"), "warn", "Select leads first.");
+  try {
+    const r = await api("/api/export", {ids: leads.map(l => l.id)});
+    if (!r.ok) return box($("#sendMsg"), "bad", r.blockers.map(esc).join("<br>"));
+    box($("#sendMsg"), "ok", `Exported ${r.count} leads. <a href="/download?t=${TOKEN}&f=${encodeURIComponent(r.csv)}">Download CSV</a> · <a href="/download?t=${TOKEN}&f=${encodeURIComponent(r.checklist)}">Download import checklist</a><br>Do not tick “I confirm all contacts have consented” when importing.`);
+    const done = new Set(leads.map(l => l.id));
+    RESULTS.forEach(x => { if (done.has(x.id)) { x.status = "contacted"; x.note = "Exported"; selected.delete(x.id); } });
+    renderReview();
+  } catch (e) { box($("#sendMsg"), "bad", esc(e.message)); }
+};
+
+// ---- do-not-contact
+async function loadDnc(data) {
+  const d = data || await api("/api/suppression");
+  $("#dncRows").innerHTML = d.items.map(i => `<tr><td>${esc(i.value)}</td><td>${esc(i.reason)}</td><td>${esc(i.added_on)}</td>
+    <td><button class="btn small" data-v="${esc(i.value)}">Remove</button></td></tr>`).join("") || '<tr><td colspan="4" class="muted">Empty</td></tr>';
+  document.querySelectorAll("#dncRows button").forEach(b => b.onclick = async () => {
+    if (confirm(`Remove ${b.dataset.v} from the do-not-contact list?`)) loadDnc(await api("/api/unsuppress", {value: b.dataset.v})); });
+}
+$("#dncAdd").onclick = async () => { const d = await api("/api/suppress", {values: $("#dncInput").value}); $("#dncInput").value = ""; loadDnc(d); };
+
+// ---- history
+async function loadHistory() {
+  const h = await api("/api/history");
+  $("#histRows").innerHTML = h.leads.map(l => `<tr><td>${esc(l.handed_over_on)}</td><td>${esc(l.name)}</td><td>${esc(l.email)}</td><td>${esc(l.city)}</td><td>${l.status === "sent" ? "GoHighLevel" : "CSV export"}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Nobody contacted yet.</td></tr>';
+  $("#logRows").innerHTML = h.log.map(l => `<tr><td class="small muted" style="white-space:nowrap">${esc(l.ts)}</td><td>${esc(l.message)}</td></tr>`).join("");
+}
+$("#healthBtn").onclick = async () => {
+  box($("#healthMsg"), "warn", "Checking...");
+  try {
+    const r = await api("/api/health");
+    if (!r.ok) return box($("#healthMsg"), "bad", esc(r.message));
+    box($("#healthMsg"), r.paused ? "bad" : "ok", `Sent: ${r.sent} · Bounces: ${r.bounces} (${r.bounce_rate}%) · Spam complaints: ${r.complaints} (${r.complaint_rate}%) · Unsubscribes: ${r.unsubscribes}` + (r.pause_reason ? `<br>Paused: ${esc(r.pause_reason)}` : ""));
+    refresh();
+  } catch (e) { box($("#healthMsg"), "bad", esc(e.message)); }
+};
+$("#pauseBtn").onclick = async () => refresh(await api("/api/pause"));
+$("#resumeBtn").onclick = async () => { if (confirm("Resume sending? Only do this after fixing the cause of the pause.")) refresh(await api("/api/resume")); };
+
+// ---- settings
+$("#saveBtn").onclick = async () => {
+  const body = {};
+  document.querySelectorAll("[data-key]").forEach(el => body[el.dataset.key] = el.type === "checkbox" ? el.checked : el.value);
+  try { await refresh(await api("/api/settings", body)); $("#saveMsg").textContent = "Saved on this Mac."; setTimeout(() => $("#saveMsg").textContent = "", 3000); }
+  catch (e) { $("#saveMsg").textContent = e.message; }
+};
+$("#testGhl").onclick = async () => {
+  await $("#saveBtn").onclick();
+  box($("#ghlMsg"), "warn", "Testing...");
+  const r = await api("/api/test-ghl"); box($("#ghlMsg"), r.ok ? "ok" : "bad", esc(r.message));
+};
+$("#quitBtn").onclick = async () => { if (confirm("Quit Lead Finder?")) { await api("/api/quit"); document.body.innerHTML = "<main><div class='card'>Lead Finder has stopped. You can close this tab.</div></main>"; } };
+
+refresh().catch(e => document.body.insertAdjacentHTML("afterbegin", `<div class="msg bad">${esc(e.message)}</div>`));
+</script>
+</body>
+</html>
