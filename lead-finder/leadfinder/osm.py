@@ -14,7 +14,11 @@ import time
 from . import net
 
 NOMINATIM_URL = os.environ.get("LEADFINDER_NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
-OVERPASS_URL = os.environ.get("LEADFINDER_OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+OVERPASS_URLS = [u for u in os.environ.get("LEADFINDER_OVERPASS_URL", "").split(",") if u] or [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
 ATTRIBUTION = "Business data © OpenStreetMap contributors (ODbL)"
 
 _nominatim_lock = threading.Lock()
@@ -43,12 +47,27 @@ def keyword_regex(keywords: list[str]) -> str:
 
 
 def build_query(lat: float, lon: float, radius_m: int, keywords: list[str]) -> str:
+    """Only businesses with a website (needed for the email lookup). Filtering on the
+    website tag first keeps the query fast on the public Overpass servers."""
     rx = keyword_regex(keywords)
+    around = f"around:{radius_m},{lat:.6f},{lon:.6f}"
     return (
-        "[out:json][timeout:90];\n"
-        f'nwr(around:{radius_m},{lat:.6f},{lon:.6f})["name"~"{rx}",i];\n'
-        "out center tags;"
+        "[out:json][timeout:60];\n(\n"
+        f'  nwr({around})["website"]["name"~"{rx}",i];\n'
+        f'  nwr({around})["contact:website"]["name"~"{rx}",i];\n'
+        ");\nout center tags;"
     )
+
+
+def _overpass(query: str) -> dict:
+    last = None
+    for url in OVERPASS_URLS:
+        try:
+            _s, _h, text, _u = net.request("POST", url, data={"data": query}, timeout=75)
+            return json.loads(text)
+        except (OSError, ValueError, net.HttpError) as exc:  # busy or down: try the next server
+            last = exc
+    raise ConnectionError(f"OpenStreetMap search servers are busy right now, try again later ({last})")
 
 
 def search(city: str, state: str, keywords: list[str], radius_km: float):
@@ -57,8 +76,7 @@ def search(city: str, state: str, keywords: list[str], radius_km: float):
     if point is None:
         raise LookupError(f"Could not find the city '{city}, {state}'.")
     query = build_query(point[0], point[1], int(radius_km * 1000), keywords)
-    _s, _h, text, _u = net.request("POST", OVERPASS_URL, data={"data": query}, timeout=120)
-    elements = json.loads(text).get("elements", [])
+    elements = _overpass(query).get("elements", [])
     found = []
     for el in elements:
         tags = el.get("tags", {})

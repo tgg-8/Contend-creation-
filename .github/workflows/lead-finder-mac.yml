@@ -31,12 +31,14 @@ jobs:
           from leadfinder import osm, emails
           from leadfinder.config import DEFAULTS
           kws = DEFAULTS["industries"]["covered patios"]
-          found = osm.search("Fairhope", "Alabama", kws, 25)
-          print(f"OpenStreetMap: {len(found)} businesses near Fairhope, AL")
-          with_site = [b for b in found if b["website"]][:5]
-          for b in with_site:
-              r = emails.find_email(b["website"])
-              print(f"- {b['name']}: {'email found' if r['email'] else r['note']}")
+          for city, state in [("Fairhope", "Alabama"), ("Katy", "Texas"), ("Gilbert", "Arizona")]:
+              try:
+                  found = osm.search(city, state, kws, 25)
+              except Exception as e:
+                  print(f"{city}: {e}"); continue
+              hits = sum(1 for b in found[:8] if emails.find_email(b["website"])["email"])
+              print(f"OpenStreetMap {city}, {state}: {len(found)} businesses with website; "
+                    f"published email on {hits} of first {min(8, len(found))}")
           EOF
       - name: Build app
         run: |

@@ -184,14 +184,19 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(by["Patio Pros"]["status"], "ready")
         self.assertEqual(by["Patio Pros"]["email"], "info@patiopros.test")
         self.assertEqual(by["Deck Masters"]["status"], "no_email")
-        self.assertEqual(by["Porch Guys"]["status"], "no_website")
         self.assertNotIn("Patio Pros Branch", by)  # same website -> duplicate removed
         q = [c for c in Mock.calls if c[1] == "/overpass"][-1][2]
         self.assertIn("pergola", q)
 
     def test_overpass_query_escapes_keywords(self):
         q = osm.build_query(1, 2, 1000, ['patio "x"', "deck"])
-        self.assertIn('["name"~"patio x|deck",i]', q)
+        self.assertIn('["website"]["name"~"patio x|deck",i]', q)
+        self.assertIn('["contact:website"]', q)
+
+    def test_falls_back_to_next_overpass_server(self):
+        from unittest import mock
+        with mock.patch.object(osm, "OVERPASS_URLS", [BASE + "/down", BASE + "/overpass"]):
+            self.assertEqual(len(osm._overpass("x")["elements"]), 4)
 
     def test_company_csv(self):
         rows = parse_company_csv("Company,Website,City\nAcme,acme.test,Foley\n,,\n")
