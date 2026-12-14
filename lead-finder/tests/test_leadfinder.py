@@ -72,7 +72,7 @@ class Mock(BaseHTTPRequestHandler):
             base = f"http://127.0.0.1:{Mock.port}"
             return self._out({"elements": [
                 {"type": "node", "id": 1, "tags": {"name": "Patio Pros", "website": base + "/site-a/"}},
-                {"type": "node", "id": 2, "tags": {"name": "Deck Masters", "website": "http://127.0.0.2:%d/site-b/" % Mock.port}},
+                {"type": "node", "id": 2, "tags": {"name": "Deck Masters", "website": "http://127.0.0.1:%d/site-b/" % Mock.port2}},
                 {"type": "way", "id": 3, "tags": {"name": "Porch Guys"}},
                 {"type": "node", "id": 4, "tags": {"name": "Patio Pros Branch", "website": base + "/site-a/"}},
             ]})
@@ -97,12 +97,15 @@ def _cf(email, key=0x42):
     return f"{key:02x}" + "".join(f"{ord(c) ^ key:02x}" for c in email)
 
 
-srv = ThreadingHTTPServer(("0.0.0.0", 0), Mock)
+srv = ThreadingHTTPServer(("127.0.0.1", 0), Mock)
 Mock.port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
+srv2 = ThreadingHTTPServer(("127.0.0.1", 0), Mock)  # second "website host"
+Mock.port2 = srv2.server_address[1]
+threading.Thread(target=srv2.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{Mock.port}"
 TMP = tempfile.mkdtemp()
-os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,127.0.0.2,localhost"
+os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
 os.environ.update(LEADFINDER_DATA_DIR=TMP, LEADFINDER_NOMINATIM_URL=BASE + "/nominatim/search",
                   LEADFINDER_OVERPASS_URL=BASE + "/overpass", LEADFINDER_GHL_URL=BASE + "/ghl")
 
@@ -139,7 +142,7 @@ class EmailFinderTests(unittest.TestCase):
         self.assertIn("contact-us", r["page"])
 
     def test_no_published_email_means_no_email(self):
-        self.assertIsNone(emails.find_email(f"http://127.0.0.2:{Mock.port}/site-b/")["email"])
+        self.assertIsNone(emails.find_email(f"http://127.0.0.1:{Mock.port2}/site-b/")["email"])
 
     def test_cloudflare_protected_address_is_decoded(self):
         self.assertEqual(emails.find_email(BASE + "/site-c/")["email"], "office@shadeco.test")
@@ -160,6 +163,13 @@ class EmailFinderTests(unittest.TestCase):
 
 class SearchTests(unittest.TestCase):
     def test_full_search_dedupes_and_finds_emails(self):
+        # Both fake hosts are 127.0.0.1; tell the domains apart by port in this test.
+        from unittest import mock
+        import urllib.parse as up
+        with mock.patch.object(emails, "registrable_domain", lambda u: up.urlsplit(u).netloc if u else None):
+            self._search()
+
+    def _search(self):
         s, st = fresh("search")
         st.suppress("deckmasters.test", "test")
         job = engine.SearchJob(s, st)
