@@ -1,12 +1,60 @@
-# Lead Finder – Setup Guide for Ben
+# Lead Finder – Guide for Ben
 
-Lead Finder finds small US businesses (for example covered patio builders), looks up the
-email address they publish on their own website, and hands them to your GoHighLevel
-email sequence. Nothing is sent until you click **Send**.
+Lead Finder has two parts:
 
-Plan about one hour for the one-time setup. Steps 1–3 happen outside the app.
+- **Google Maps Scraper** (use it now): paste or upload a list of US cities, click **Start**,
+  and get CSV files with business name, phone, website and city in the folder
+  **Contractors – City Scraper** on your Desktop.
+- **Email outreach** (for later): sends found businesses into a GoHighLevel email sequence.
+  You can ignore it until you need it. Its setup starts at "Part 2" below.
 
 ---
+
+# Part 1: Google Maps Scraper (5 minutes)
+
+## Install (one time)
+
+1. You need **Google Chrome** on your Mac (you already use it).
+2. Unzip **Lead Finder (Mac).zip** and drag **Lead Finder** into your Applications folder.
+3. Double-click it. The first time, macOS may say it cannot check the app.
+   Then open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**.
+4. Your browser opens with Lead Finder on the **Google Maps Scraper** tab.
+
+## Use it
+
+1. **Cities:** paste your cities, one per line, best as `City, ST` (for example `Fairhope, AL`).
+   Or click **Choose File** and upload a list (.txt with one city per line, or a .csv with
+   `city` and `state` columns).
+2. **Search terms:** already set to `covered patio contractor {city}`. `{city}` is replaced by
+   each city. Add more lines for more categories (for example `pergola builder {city}`).
+3. Click **Start**. A separate Chrome window opens and searches Google Maps city by city.
+   Leave that window open; you can keep working in other windows.
+4. Watch the progress. Every business is saved right away, so nothing is lost if you stop.
+5. When it says **Finished**, click **Open folder**. Your CSV file is in
+   **Desktop → Contractors – City Scraper**. It opens in Excel, Numbers or Google Sheets.
+
+Columns: Business Name, Phone, Website, City, State, Address, Searched City, Search Query,
+Google Maps URL.
+
+## Good to know
+
+- **Speed:** it works at a normal human pace, roughly 3–5 minutes per city. 100 cities take
+  several hours, so start it and let it run (for example overnight, Mac plugged in and
+  not sleeping).
+- **Stop / Resume:** click **Stop** anytime. Click **Resume** later, even after restarting the
+  Mac, and it continues where it stopped.
+- **Duplicates:** businesses that show up in several cities are saved only once. With
+  "Skip businesses already saved in earlier CSV files" ticked, new runs only add new businesses.
+- **"Are you a robot?" check:** if Google shows one, the app tells you. Solve it in the Chrome
+  window and the scraper continues by itself. If it happens often, run fewer cities at a time.
+- **Max. businesses per search:** Google Maps shows up to about 120 results per search;
+  60 is a good default.
+- Google's terms do not allow automated collection from Google Maps. Use it with that in mind,
+  keep the pace moderate, and only use the data for your own outreach.
+
+---
+
+# Part 2: Email outreach (later)
 
 ## 1. Sending domain (one time, most important)
 
@@ -65,10 +113,8 @@ Copy the token right away; GoHighLevel shows it only once. Your **Location ID** 
 ## 4. Install and start the app
 
 1. Unzip **Lead Finder (Mac).zip** and drag **Lead Finder** into your Applications folder.
-2. Double-click it. The first time, macOS may say it cannot check the app.
-   Then open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**.
-3. Your browser opens with Lead Finder. Everything runs on your Mac.
-4. To stop the app, click **Quit** (top right).
+2. Start it as described in Part 1. Everything runs on your Mac.
+3. To stop the app, click **Quit** (top right).
 
 ## 5. Settings in the app (one time)
 
@@ -83,9 +129,9 @@ Open **Settings** and fill in:
 
 Click **Save settings**. Token and settings stay on this Mac only.
 
-## 6. Daily use
+## 6. Daily use (email outreach)
 
-1. **Search**: choose the industry (default "covered patios") and the state, enter a few
+1. **Search** (under "Email outreach"): choose the industry (default "covered patios") and the state, enter a few
    small cities (or load a text file, one city per line), click **Search**.
 2. **Review & Send**: check the list and the message preview. Untick anyone you do not want.
 3. Click **Send** and confirm. The contacts appear in GoHighLevel with the tags

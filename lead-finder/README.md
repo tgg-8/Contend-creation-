@@ -1,7 +1,11 @@
 # Lead Finder (Mac-App für Ben)
 
-Findet B2B-Leads in den USA und übergibt sie mit Tags an eine E-Mail-Sequenz in GoHighLevel.
-Läuft lokal, Oberfläche auf Englisch. Anleitung für Ben: [SETUP_GUIDE.md](SETUP_GUIDE.md).
+Zwei Teile, Oberfläche auf Englisch, läuft lokal. Anleitung für Ben: [SETUP_GUIDE.md](SETUP_GUIDE.md).
+
+1. **Google Maps Scraper** (Reiter 1, jetzt im Einsatz): Ben lädt eine Städteliste hoch oder fügt sie ein. Pro Stadt und Suchbegriff (Standard `covered patio contractor {city}`) sucht ein sichtbares Chrome-Fenster in Google Maps und liest Name, Telefon, Website, Stadt, Bundesstaat und Adresse. Jede Firma wird sofort in eine CSV im Ordner `~/Desktop/Contractors – City Scraper/` geschrieben. Dubletten werden übersprungen, auch über frühere Läufe hinweg. Stop und Resume funktionieren über Neustarts hinweg. Bei Googles Mensch-Prüfung wartet die App, bis Ben sie im Fenster löst; umgangen wird sie nie.
+   Live-Test der gebauten Mac-App am 14.12.2026: Fairhope, AL, 5 Firmen, Name, Telefon und Stadt bei allen 5, Website bei 4 von 5, keine Fehler.
+   **Hinweis:** Die Google-Nutzungsbedingungen erlauben automatisches Auslesen von Google Maps nicht. Wie bei der Chrome-Erweiterung, die Ben bisher nutzt, besteht das Risiko, dass Google häufiger prüft oder vorübergehend sperrt. Die App arbeitet deshalb bewusst langsam.
+2. **E-Mail-Outreach** (für später): übergibt Leads mit Tags an eine E-Mail-Sequenz in GoHighLevel, siehe unten.
 
 ## Entscheidungen (Stand 14.12.2026)
 
