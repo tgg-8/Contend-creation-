@@ -17,3 +17,8 @@ logs/
 *.m4v
 graphify-out/.graphify_python
 graphify-out/.graphify_root
+
+# Sprint-Coach: eigene Clips, Ergebnisse und das heruntergeladene Modell
+sprint_coach/videos/
+sprint_coach/ausgabe/
+sprint_coach/modelle/
