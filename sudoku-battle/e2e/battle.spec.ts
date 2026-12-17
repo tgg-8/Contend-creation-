@@ -1,6 +1,6 @@
 /**
  * Komplette Partie mit zwei Geräten: Handy (Pixel 7) und iPad (Querformat).
- * Prüft: Raum per Link, Einstellungen, falsche Zahl, Verbindungsabbruch + Rückkehr, Sieg, Revanche.
+ * Prüft: Raum per Link, Monster, Einstellungen, falsche Zahl, Verbindungsabbruch + Rückkehr, Sieg, Belohnung, Revanche.
  */
 import { test, expect, devices, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -26,7 +26,7 @@ test('ganze Partie auf Handy und iPad', async ({ browser }) => {
 
   // --- Raum erstellen und per Link beitreten
   await phone.goto('/');
-  await phone.getByRole('button', { name: 'Raum erstellen' }).tap();
+  await phone.getByRole('button', { name: 'Duell erstellen' }).tap();
   await phone.waitForURL(/\/r\/[A-Z0-9]{4}$/);
   const link = phone.url();
 
@@ -37,9 +37,9 @@ test('ganze Partie auf Handy und iPad', async ({ browser }) => {
 
   // --- Profil
   await phone.getByPlaceholder('Name', { exact: true }).fill('Lena');
-  await phone.getByRole('button', { name: 'Fuchs' }).tap();
+  await phone.getByRole('button', { name: 'Glimmi' }).tap();
   await pad.getByPlaceholder('Name', { exact: true }).fill('Tom');
-  await pad.getByPlaceholder('Tiername').fill('Knuddel');
+  await pad.getByPlaceholder('Monstername').fill('Knuddel');
   await expect(phone.locator('.th').nth(1)).toHaveText('Tom');
 
   // --- Voreinstellung: beide sehen sie
@@ -112,6 +112,10 @@ test('ganze Partie auf Handy und iPad', async ({ browser }) => {
   await expect(phone.getByText('Du hast gewonnen!')).toBeVisible();
   await expect(pad.getByText('Lena hat gewonnen!')).toBeVisible();
   await expect(phone.locator('.overlay table')).toContainText('Fehler');
+  // Belohnung: zwei verschiedene Profile → Sieger 2 Coins, Verlierer 1 Coin
+  await expect(phone.locator('.reward')).toContainText('+2');
+  await expect(pad.locator('.reward')).toContainText('+1');
+  await expect(phone.locator('.overlay')).toContainText('Glimmi');
   await phone.screenshot({ path: 'test-results/sieg-handy.png' });
   await pad.screenshot({ path: 'test-results/sieg-ipad.png' });
 

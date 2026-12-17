@@ -57,6 +57,11 @@ export const BALANCE = {
     comeback: 1.5,
     /** Start-Feld: kleine Heilung. */
     startHeal: 2,
+    /**
+     * Verlängerung gegen endlose Partien: ab `startMin` Minuten Spielzeit wird jeder Angriff
+     * pro weiterer Minute um `perMin` (Anteil) stärker.
+     */
+    overtime: { startMin: 10, perMin: 0.2 },
   },
 
   effects: {
@@ -90,14 +95,14 @@ export const BALANCE = {
     /** Gelähmt: nächster Angriff des Gegners verpufft; Bot-Gegner zögern zusätzlich so lange. */
     stunDelayMs: 3000,
     values: {
-      heilquelle: { heal: 13.5 },
+      heilquelle: { heal: 12.5 },
       funkenregen: { damage: 3.5, burnTicks: 7 },
-      flauschschild: { shield: 12 },
-      sporen: { damage: 8.5 },
-      schnappbiss: { damage: 9.5 },
-      steinpanzer: { shield: 5, thorns: 2, thornsFactor: 0.6 },
-      blitz: { damage: 8 },
-      mondbiss: { damage: 5 },
+      flauschschild: { shield: 11 },
+      sporen: { damage: 7.5 },
+      schnappbiss: { damage: 8.5 },
+      steinpanzer: { shield: 4.5, thorns: 2, thornsFactor: 0.5 },
+      blitz: { damage: 7.5 },
+      mondbiss: { damage: 4.5 },
       feueratem: { damage: 6, burnTicks: 4 },
     } as Record<AbilityId, { damage?: number; heal?: number; shield?: number; burnTicks?: number; thorns?: number; thornsFactor?: number }>,
   },

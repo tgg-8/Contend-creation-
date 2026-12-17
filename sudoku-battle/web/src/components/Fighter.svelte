@@ -1,5 +1,6 @@
 <script lang="ts">
-  import Animal from './Animal.svelte';
+  import Monster from './Monster.svelte';
+  import { ABILITY_INFO } from '../../../shared/src/monsters';
   import type { PublicPlayer } from '../../../shared/src/view';
 
   type Popup = { id: number; text: string; kind: 'dmg' | 'heal' | 'info' | 'block' };
@@ -11,23 +12,32 @@
 
 <div class="fighter" class:flip style="--c: {color}">
   <div class="pic">
-    <Animal animal={player.animal} {mood} size={64} flip={flip} />
+    <Monster monster={player.monster} {mood} size={66} {flip} hue={player.hue} boss={player.boss} />
+    <span class="lvl">Lv. {player.level}</span>
     {#if player.shield > 0}<div class="bubble"></div>{/if}
     <div class="pops">
       {#each popups as p (p.id)}<span class="pop {p.kind}">{p.text}</span>{/each}
     </div>
   </div>
   <div class="info">
-    <div class="names"><strong>{player.animalName}</strong><span class="muted">{label}</span></div>
+    <div class="names"><strong>{player.monsterName}</strong><span class="muted">{label}</span></div>
     <div class="bar" role="meter" aria-valuenow={player.hp} aria-valuemin="0" aria-valuemax={player.maxHp} aria-label="Lebenspunkte">
       <div class="fill" class:low={pct < 30} style="width: {pct}%"></div>
       <span>{player.hp} / {player.maxHp}</span>
     </div>
+    {#if player.ability && player.every > 0}
+      <div class="charge" title="{ABILITY_INFO[player.ability].name}: lädt mit {player.bot ? 'jeder Aktion' : 'richtigen Zahlen'}" aria-label="{ABILITY_INFO[player.ability].name} {player.charge} von {player.every}">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M7 0 L1 7 H5 L4 12 L11 4 H7 Z" fill="#ffb84d" /></svg>
+        {#each Array(player.every) as _, i}<span class="pip" class:on={i < player.charge}></span>{/each}
+      </div>
+    {/if}
     <div class="badges">
       {#if player.shield > 0}<span class="b shield">Schild {player.shield}</span>{/if}
       {#if player.doubleNext}<span class="b double">×2</span>{/if}
       {#if player.weakened}<span class="b weak">geschwächt</span>{/if}
       {#if player.poisoned}<span class="b poison">vergiftet</span>{/if}
+      {#if player.stunned}<span class="b stun">gelähmt</span>{/if}
+      {#if player.thorns > 0}<span class="b thorns">Stacheln {player.thorns}</span>{/if}
     </div>
   </div>
 </div>
@@ -50,7 +60,12 @@
   .badges { display: flex; gap: 4px; flex-wrap: wrap; min-height: 18px; }
   .flip .badges { justify-content: flex-end; }
   .b { font-size: 0.68rem; font-weight: 800; padding: 1px 6px; border-radius: 999px; color: white; }
-  .shield { background: #7cc6fe; } .double { background: #ffb36b; } .weak { background: #b6a6e0; } .poison { background: #7dc95a; }
+  .shield { background: #7cc6fe; } .stun { background: #f0b400; } .thorns { background: #9590a6; }
+  .lvl { position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; font-size: 0.62rem; font-weight: 800; padding: 0 6px; border-radius: 999px; white-space: nowrap; }
+  .charge { display: flex; align-items: center; gap: 3px; }
+  .flip .charge { justify-content: flex-end; }
+  .pip { width: 9px; height: 9px; border-radius: 50%; background: #efe4ea; border: 1.5px solid #e2d3dc; }
+  .pip.on { background: #ffb84d; border-color: #e99a1c; } .double { background: #ffb36b; } .weak { background: #b6a6e0; } .poison { background: #7dc95a; }
   .pops { position: absolute; left: 50%; top: 0; pointer-events: none; }
   .pop { position: absolute; left: 0; transform: translateX(-50%); font-weight: 900; font-size: 1.15rem; white-space: nowrap; animation: rise 1.1s ease-out forwards; text-shadow: 0 2px 0 white, 0 -1px 0 white, 1px 0 0 white, -1px 0 0 white; }
   .pop.dmg { color: var(--red); } .pop.heal { color: #2fb57d; } .pop.info { color: var(--lav); font-size: 0.85rem; } .pop.block { color: #3d9de0; font-size: 0.85rem; }

@@ -192,6 +192,7 @@ function attack(g: GameState, from: PlayerIndex, base: number, kind: Extract<Gam
       a.weakened = false;
     }
   }
+  amount *= overtimeFactor(g);
   const lead = d.hp / d.maxHp - a.hp / a.maxHp; // > 0: Gegner steht besser da
   if (lead > 0) amount *= 1 + BALANCE.combat.comeback * lead;
     amount = Math.max(1, Math.round(amount));
@@ -294,6 +295,13 @@ function charge(g: GameState, p: PlayerIndex, ev: GameEvent[]): void {
     pl.charge = 0;
     fireAbility(g, p, ev);
   }
+}
+
+/** Verlängerung: Angriffe werden nach langer Spielzeit stärker. */
+export function overtimeFactor(g: { time: number }): number {
+  const o = BALANCE.combat.overtime;
+  const over = g.time / 60_000 - o.startMin;
+  return over > 0 ? 1 + over * o.perMin : 1;
 }
 
 function heal(g: GameState, p: PlayerIndex, amount: number, ev: GameEvent[]): void {

@@ -37,7 +37,7 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
   o.stop(t + dur + 0.02);
 }
 
-export type Sfx = 'richtig' | 'falsch' | 'angriff' | 'treffer' | 'heilen' | 'schild' | 'runde' | 'sieg' | 'niederlage' | 'tipp';
+export type Sfx = 'richtig' | 'falsch' | 'angriff' | 'treffer' | 'heilen' | 'schild' | 'runde' | 'sieg' | 'niederlage' | 'tipp' | 'faehigkeit';
 
 export function play(s: Sfx): void {
   if (!enabled || !ctx) return;
@@ -51,6 +51,7 @@ export function play(s: Sfx): void {
     case 'schild': tone(400, 0, 0.3, 'sine', 0.1, 800); break;
     case 'runde': [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.08, 0.2, 'triangle', 0.12)); break;
     case 'sieg': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.12, 0.25, 'triangle', 0.14)); break;
+    case 'faehigkeit': tone(300, 0, 0.35, 'sawtooth', 0.05, 1400); [1046, 1318, 1568].forEach((f, i) => tone(f, 0.12 + i * 0.06, 0.16, 'triangle', 0.08)); break;
     case 'niederlage': [392, 330, 262].forEach((f, i) => tone(f, i * 0.18, 0.3, 'sine', 0.1)); break;
   }
 }

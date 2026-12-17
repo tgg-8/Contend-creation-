@@ -1,7 +1,8 @@
 <script lang="ts">
-  import Animal from './Animal.svelte';
+  import Monster from './Monster.svelte';
   import { send } from '../lib/net.svelte';
-  import { ANIMALS, type AnimalId } from '../../../shared/src/animals';
+  import { me as profile, renamePlayer } from '../lib/profile.svelte';
+  import { ABILITY_INFO, MONSTERS, monsterById, type MonsterId } from '../../../shared/src/monsters';
   import { BALANCE, type PresetId } from '../../../shared/src/balance';
   import { DIFFICULTIES, type Difficulty } from '../../../shared/src/grid';
   import type { PlayerSettings } from '../../../shared/src/settings';
@@ -17,14 +18,25 @@
 
   // Eigene Eingaben lokal halten, damit beim Tippen nichts überschrieben wird.
   let name = $state('');
-  let animalName = $state('');
-  let animal = $state<AnimalId>('katze');
+  let monsterName = $state('');
+  let monster = $state<MonsterId>('blubb');
   let initialized = false;
+  const prof = $derived(profile.view?.profile);
+  const owned = $derived(MONSTERS.filter((m) => prof?.monsters[m.id]));
+  const nickOf = (m: MonsterId) => prof?.monsters[m]?.nickname ?? monsterById(m).label;
   $effect(() => {
-    if (!initialized && mySeat) {
+    if (initialized || !mySeat) return;
+    if (prof && profile.code) {
+      // Mit Profil: Name, Monster und Spitzname von dort übernehmen und dem Raum melden.
+      name = mySeat.name.startsWith('Spieler ') ? prof.name : mySeat.name;
+      monster = prof.selected;
+      monsterName = nickOf(monster);
+      initialized = true;
+      sendProfile(0);
+    } else if (!profile.loading && profile.error) {
       name = mySeat.name;
-      animalName = mySeat.animalName;
-      animal = mySeat.animal;
+      monsterName = mySeat.monsterName;
+      monster = mySeat.monster;
       initialized = true;
     }
   });
@@ -32,13 +44,15 @@
   let timer: ReturnType<typeof setTimeout> | null = null;
   function sendProfile(delay = 350) {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => send({ t: 'profile', name, animal, animalName }), delay);
+    timer = setTimeout(() => {
+      send({ t: 'profile', name, monster, monsterName, profile: profile.code ?? undefined });
+      if (prof && name.trim() && name.trim() !== prof.name) renamePlayer(name).catch(() => {});
+    }, delay);
   }
-  function pickAnimal(a: AnimalId) {
-    const def = ANIMALS.find((x) => x.id === animal);
-    // Hat man den Tiernamen nicht selbst geändert, passenden Standardnamen übernehmen.
-    if (!animalName || animalName === def?.defaultName) animalName = ANIMALS.find((x) => x.id === a)!.defaultName;
-    animal = a;
+  function pickMonster(m: MonsterId) {
+    // Hat man den Namen nicht selbst geändert, Spitznamen des neuen Monsters übernehmen.
+    if (!monsterName || monsterName === nickOf(monster)) monsterName = nickOf(m);
+    monster = m;
     sendProfile(0);
   }
 
@@ -95,21 +109,23 @@
   {/if}
 
   <section class="card">
-    <h2>Dein Tier</h2>
+    <h2>Dein Monster</h2>
     <div class="animals">
-      {#each ANIMALS as a}
-        <button class="animal-pick" class:active={animal === a.id} onclick={() => pickAnimal(a.id)} aria-label={a.label}>
-          <Animal animal={a.id} size={54} mood={animal === a.id ? 'happy' : 'idle'} />
-          <span>{a.label}</span>
+      {#each owned as m}
+        <button class="animal-pick" class:active={monster === m.id} onclick={() => pickMonster(m.id)} aria-label={m.label}>
+          <Monster monster={m.id} size={54} mood={monster === m.id ? 'happy' : 'idle'} />
+          <span>{nickOf(m.id)}</span>
+          <small>{ABILITY_INFO[m.ability].name}</small>
         </button>
       {/each}
     </div>
+    <p class="muted small">Im Duell kämpfen beide Monster gleich stark – nur die Fähigkeit ist verschieden. Mehr Monster gibt es im Gacha-Automaten.</p>
     <div class="fields">
       <label>Dein Name
         <input maxlength="20" bind:value={name} oninput={() => sendProfile()} placeholder="Name" />
       </label>
-      <label>Name des Tiers
-        <input maxlength="20" bind:value={animalName} oninput={() => sendProfile()} placeholder="Tiername" />
+      <label>Name des Monsters
+        <input maxlength="20" bind:value={monsterName} oninput={() => sendProfile()} placeholder="Monstername" />
       </label>
     </div>
   </section>
@@ -208,7 +224,9 @@
   @keyframes d { 50% { transform: translateY(-6px); } }
   .animals { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   @media (max-width: 420px) { .animals { grid-template-columns: repeat(3, 1fr); } }
-  .animal-pick { background: var(--cream); border-radius: 14px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; font-size: 0.8rem; border: 2px solid transparent; }
+  .animal-pick { background: var(--cream); border-radius: 14px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; font-size: 0.8rem; border: 2px solid transparent; min-width: 0; }
+  .animal-pick span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .animal-pick small { font-size: 0.65rem; color: var(--ink-soft); }
   .animal-pick.active { border-color: var(--pink); background: var(--pink-soft); }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   label { display: flex; flex-direction: column; font-size: 0.85rem; color: var(--ink-soft); gap: 4px; min-width: 0; }

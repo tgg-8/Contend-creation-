@@ -1,7 +1,8 @@
 # Sudoku Battle 💕
 
-Zwei Personen lösen live je ein eigenes Sudoku; jede richtige Zahl lässt das eigene Tier angreifen
-und rückt es auf einem Rundkurs mit Spezialfeldern vor. **Anleitung für Nicht-Programmierer: [ANLEITUNG.md](ANLEITUNG.md).**
+Zwei Personen lösen live je ein eigenes Sudoku; jede richtige Zahl lässt das eigene Monster angreifen
+und rückt es auf einem Rundkurs mit Spezialfeldern vor. Dazu: Fähigkeiten, Level 1–30, Coins, Gacha-Automat
+und ein Abenteuer-Modus gegen erzeugte, mitwachsende Gegner. **Anleitung für Nicht-Programmierer: [ANLEITUNG.md](ANLEITUNG.md).**
 
 ## Stack und warum
 | Teil | Wahl | Grund |
@@ -20,7 +21,8 @@ Wegen der 10 ms CPU werden Sudokus **vorab** erzeugt (`npm run gen-puzzles`) und
 ```
 shared/src/
   balance.ts    ALLE Balancing-Werte
-  animals.ts    Tierwerte (getrennt von der Logik → Platz für Advancing-Modus: Level/Upgrades in statsFor())
+  monsters.ts   9 Monster, Seltenheit, Fähigkeiten (Name + Text)
+  progress.ts   Profil, Level/EP, Gacha, Belohnungen, Abenteuer-Gegner (rein, testbar)
   engine.ts     Spielregeln (rein, deterministisch, Zeit nur über advanceTime)
   sudoku.ts     Löser, Generator, Transformation, Pool-Auswahl (nur Server)
   grid.ts       Raster-Helfer ohne Pool (darf ins Gerät)
@@ -30,10 +32,12 @@ shared/src/
 server/src/
   roomCore.ts   Raum-Ablauf (Lobby, Start, Pause, Revanche) – ohne Cloudflare testbar
   room.ts       Durable Object: WebSockets (Hibernation), Speicher, Wecker für Gift/Herzschlag
+  profileCore.ts Profil + Abenteuer-Kampf (Bot-Gegner) – ohne Cloudflare testbar
+  profile.ts    Durable Object pro Profil (Code = Geheimnis, keine Registrierung)
   index.ts      Worker: Raum anlegen, WebSocket weiterleiten, App ausliefern
-web/            Svelte-App (eigene SVG-Tiere, WebAudio-Sounds)
+web/            Svelte-App (eigene SVG-Monster, WebAudio-Sounds)
 sim/            Bot-Simulation fürs Balancing (Ergebnis: BALANCING.md)
-e2e/            Playwright: ganze Partie Handy + iPad
+e2e/            Playwright: ganze Partie Handy + iPad, Abenteuer + Gacha
 ```
 
 ## Befehle
@@ -42,4 +46,6 @@ e2e/            Playwright: ganze Partie Handy + iPad
 ## Sicherheit / Fairness
 - Server entscheidet über Richtigkeit, Schaden, Bewegung, Sieg; Lösung wird nie verschickt (Test prüft auch das App-Bundle).
 - Eingaben werden begrenzt und bereinigt; dritte Geräte werden abgewiesen; Wiederverbinden per zufälligem Token.
+- Coins, Level und Besitz von Monstern entscheidet nur der Server (Profil-Durable-Object); Duell-Belohnung wird
+  einmal pro Partie gebucht und nur bei zwei verschiedenen Profilen.
 - Keine Zugangsdaten im Code (Anmeldung bei Cloudflare über `wrangler login`).

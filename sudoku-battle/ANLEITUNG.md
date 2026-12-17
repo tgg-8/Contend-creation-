@@ -74,9 +74,10 @@ Die App läuft bei **Cloudflare** im Gratis-Plan. Es wird **keine Kreditkarte** 
 
 ## Teil E: Spielen
 
-1. Einer tippt **„Raum erstellen“** und dann **„Link teilen“** (oder sagt den 4-stelligen Code).
+### Duell (zu zweit)
+1. Einer tippt **„Duell erstellen“** und dann **„Link teilen“** (oder sagt den 4-stelligen Code).
 2. Der andere öffnet den Link oder gibt den Code bei **„Beitreten“** ein.
-3. Name, Tier und Tiername wählen.
+3. Name, eigenes Monster und Monstername wählen.
 4. **Fairness:** „Ausgeglichen“, „Leichter Vorteil“ oder „Großer Vorteil“ wählen und bei „Vorteil für“ die Person
    antippen, die Hilfe bekommt. Alles lässt sich danach noch einzeln anpassen. Beide tippen **„Bereit!“**.
    - Etwas besser → „Leichter Vorteil“. Deutlich besser → „Großer Vorteil“.
@@ -85,17 +86,35 @@ Die App läuft bei **Cloudflare** im Gratis-Plan. Es wird **keine Kreditkarte** 
    Richtige Zahl = Angriff + so viele Felder vor, wie die Zahl groß ist. Falsche Zahl = 3 Felder zurück.
 6. Handy gesperrt oder Verbindung weg? Das Spiel **pausiert** und geht weiter, sobald ihr beide wieder da seid
    (einfach den Link/die App wieder öffnen).
+7. Jedes Monster hat eine **Fähigkeit**: nach 6 richtigen Zahlen löst sie aus (die Punkte unter dem Monster zeigen,
+   wie weit). Im Duell kämpfen beide Monster auf **demselben Level** – nur die Fähigkeit unterscheidet sich.
+8. Dauert ein Kampf länger als 10 Minuten, beginnt die **Verlängerung**: Die Uhr wird rot und jeder Treffer
+   wird pro Minute 20 % stärker.
+9. Belohnung: Sieg **+2 Coins**, Niederlage **+1 Coin** (plus Erfahrung für das Monster).
+
+### Abenteuer (allein)
+- Auf der Startseite **„Abenteuer“** tippen. Ihr löst euer Sudoku, ein Gegner-Monster greift im Takt an.
+- Die Gegner werden erzeugt und passen sich an: Wer oft gewinnt, bekommt schnellere Gegner, wer verliert, langsamere.
+  Alle 10 Stufen kommt ein **Boss**.
+- Sieg **+1 Coin**, Boss **+3 Coins**. „Pause“ hält den Kampf an.
+
+### Gacha-Automat und Sammlung
+- Eine Kapsel kostet **3 Coins**. Kapsel antippen → neues Monster! Doppelte geben Erfahrung.
+- Seltenheiten: Häufig, Fein, Selten, Episch, Legendär (Drachi – am stärksten).
+- Unter **„Meine Monster“**: Level (bis 30), Fähigkeit, Meilensteine, umbenennen und auswählen.
+- **Wiederherstellungscode:** Ebenfalls unter „Meine Monster“. Aufschreiben! Damit holt ihr euren Fortschritt
+  auf ein neues Gerät oder nach dem Löschen der Browserdaten zurück. Niemandem sonst geben.
 
 ---
 
 ## Teil F: Werte ändern (Balancing)
 
-Alle Zahlen (Schaden, Heilung, Lebenspunkte, Voreinstellungen …) stehen in **einer** Datei:
+Alle Zahlen (Schaden, Heilung, Lebenspunkte, Voreinstellungen, Fähigkeiten, Coins, Gacha-Chancen, Level …) stehen in **einer** Datei:
 `shared/src/balance.ts`. Mit einem Texteditor öffnen, Zahl ändern, speichern. Danach:
 ```
 npm test        (prüft, ob alles noch stimmt)
 npm run sim     (zeigt Spieldauer und Siegchancen)
-npm run deploy  (veröffentlichen)
+npm run deploy  (veröffentlichen; klappt das Hochladen nicht: npm run deploy:embedded)
 ```
 
 ---

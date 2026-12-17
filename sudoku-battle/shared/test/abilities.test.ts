@@ -153,3 +153,16 @@ describe('Computergegner (Bot)', () => {
     expect(JSON.stringify(v)).not.toContain('solution');
   });
 });
+
+describe('Verlängerung', () => {
+  it('Angriffe werden nach langer Spielzeit stärker', () => {
+    const g = game();
+    const o = BALANCE.combat.overtime;
+    g.time = (o.startMin + 5) * 60_000;
+    const hp = g.players[1].hp;
+    const ev = correct(g, 0);
+    const hit = ev.find((e) => e.t === 'attack') as Extract<GameEvent, { t: 'attack' }>;
+    expect(hit.amount).toBe(Math.round(BALANCE.combat.baseDamage * (1 + 5 * o.perMin)));
+    expect(g.players[1].hp).toBeLessThan(hp);
+  });
+});

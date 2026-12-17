@@ -29,7 +29,13 @@ stark vs. Anfänger (B), Großer Vorteil                     49%  11.0m   9.2–
 ```
 
 ## Was man daraus ablesen kann
-- Gleich starke Spieler mit passender Schwierigkeit: ~50 % und 11–12 Minuten.
+- Gleich starke Spieler mit passender Schwierigkeit: ~51 % und ~10–11 Minuten.
+- Fähigkeiten: Im Duell gewinnt jedes Monster 46–54 % (gleiches Level für beide, `duel.level`).
+  Drachi ist im Duell nur knapp vorn; seine Stärke zeigt sich im Abenteuer über die Seltenheit (`rarities.power`).
+- Verlängerung (`combat.overtime`): ab Minute 10 +20 % Schaden pro Minute, damit auch zwei
+  Verteidigungs-Monster (Blubb, Wuschel, Kiesel) fertig werden.
+- Abenteuer: ~67 % Siege, auch spät (~62 % in Kampf 41–60), ~6 Minuten pro Kampf. Die Anpassung (`adventure.adapt`)
+  hält das unabhängig vom Können. Nach 60 Kämpfen: Stufe ~41, Level ~23, ~47 Coins (≈ 15 Kapseln).
 - „Leichter Vorteil“ passt, wenn eine Person etwas besser ist (stark vs. durchschnittlich): ~43 %.
 - „Großer Vorteil“ passt bei großem Unterschied (stark vs. Anfänger): ~49 %.
   Bei kleinem Unterschied ist er zu stark (dann gewinnt die schwächere Person fast immer).

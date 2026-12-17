@@ -10,10 +10,15 @@
   import { play, setSound, soundOn } from '../lib/sound';
   import { effectText } from '../lib/tiles';
   import { peersOf } from '../../../shared/src/grid';
+  import { ABILITY_INFO } from '../../../shared/src/monsters';
+  import { BALANCE } from '../../../shared/src/balance';
   import type { RoomView } from '../../../shared/src/protocol';
   import type { GameEvent, PlayerIndex } from '../../../shared/src/engine';
 
-  let { room, onLeave }: { room: RoomView; onLeave: () => void } = $props();
+  let { room, onLeave, onNext, onOverview }: {
+    room: RoomView; onLeave: () => void; onNext?: () => void; onOverview?: () => void;
+  } = $props();
+  const adventure = $derived(room.mode === 'abenteuer');
 
   const COLORS = ['#ff8fab', '#a993ff'];
   const game = $derived(room.game!);
@@ -47,8 +52,17 @@
     const id = setInterval(() => (now = Date.now()), 500);
     return () => clearInterval(id);
   });
+  const liveTime = $derived(baseTime + (room.phase === 'playing' ? Math.max(0, now - receivedAt) : 0));
+  const overtime = $derived(liveTime >= BALANCE.combat.overtime.startMin * 60_000);
+  let overtimeShown = false;
+  $effect(() => {
+    if (overtime && !overtimeShown && room.phase === 'playing') {
+      overtimeShown = true;
+      toast('Verlängerung! Angriffe werden jetzt immer stärker.', true);
+    }
+  });
   const clock = $derived.by(() => {
-    const t = baseTime + (room.phase === 'playing' ? Math.max(0, now - receivedAt) : 0);
+    const t = liveTime;
     const s = Math.floor(t / 1000);
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   });
@@ -145,6 +159,7 @@
   let popups = $state<[Popup[], Popup[]]>([[], []]);
   let toasts = $state<{ id: number; text: string; big?: boolean }[]>([]);
   let shots = $state<{ id: number; from: PlayerIndex }[]>([]);
+  let bursts = $state<{ id: number; p: PlayerIndex }[]>([]);
   let wrongCell = $state<number | null>(null);
   let wrongTick = $state(0);
   let solvedFlash = $state(0);
@@ -171,7 +186,13 @@
     shots = [...shots, { id, from }];
     setTimeout(() => (shots = shots.filter((s) => s.id !== id)), 500);
   }
-  const name = (p: PlayerIndex) => (p === me ? 'Du' : game.players[p].name);
+  function burst(p: PlayerIndex) {
+    const id = ++uid;
+    bursts = [...bursts, { id, p }];
+    setTimeout(() => (bursts = bursts.filter((b) => b.id !== id)), 900);
+  }
+  const name = (p: PlayerIndex) => (p === me ? 'Du' : adventure ? game.players[p].monsterName : game.players[p].name);
+  const STATUS_TEXT = { doppelt: '×2 bereit', gift: 'vergiftet', schwaechen: 'geschwächt', brand: 'brennt!', gelaehmt: 'gelähmt!', verpufft: 'verpufft!', stacheln: 'Stacheln!' };
 
   function handle(e: GameEvent) {
     switch (e.t) {
@@ -196,6 +217,7 @@
         if (e.amount > 0) { setMood(target, 'hit', 450); pop(target, `−${e.amount}`, 'dmg'); play('treffer'); }
         if (e.blocked > 0) pop(target, `${e.blocked} geblockt`, 'block');
         if (e.kind === 'finale') toast(`${name(e.from)}: Finale-Angriff!`, true);
+        if (e.kind === 'stachel') pop(e.from, 'Stacheln!', 'info');
         if (e.kind === 'doppelt') pop(e.from, 'Doppelt!', 'info');
         break;
       }
@@ -206,7 +228,18 @@
         if (e.amount > 0) { pop(e.p, `+${e.amount} Schild`, 'block'); if (e.p === me) play('schild'); }
         break;
       case 'status':
-        pop(e.p, e.kind === 'doppelt' ? '×2 bereit' : e.kind === 'gift' ? 'vergiftet' : 'geschwächt', 'info');
+        pop(e.p, STATUS_TEXT[e.kind], 'info');
+        break;
+      case 'ability': {
+        const pl = game.players[e.p];
+        toast(`${pl.monsterName}: ${ABILITY_INFO[e.ability].name}!`, true);
+        setMood(e.p, 'attack', 600);
+        burst(e.p);
+        play('faehigkeit');
+        break;
+      }
+      case 'act':
+        pop(e.p, `${e.value} Felder`, 'info');
         break;
       case 'tile':
         if (e.p === me) toast(e.tile === 'ueberraschung' ? `Überraschung: ${effectText(e.effect)}` : effectText(e.effect));
@@ -250,9 +283,12 @@
       <Fighter player={game.players[me]} mood={moods[me]} popups={popups[me]} color={COLORS[0]} label={`${game.players[me].name} (du)`} />
       <div class="vs">
         <Heart size={22} />
-        <span class="clock">{clock}</span>
+        <span class="clock" class:ot={overtime} title={overtime ? 'Verlängerung' : undefined}>{clock}</span>
       </div>
       <Fighter player={game.players[opp]} mood={moods[opp]} popups={popups[opp]} color={COLORS[1]} flip label={game.players[opp].name} />
+      <div class="bursts" aria-hidden="true">
+        {#each bursts as b (b.id)}<span class="burst" class:right={b.p !== me}></span>{/each}
+      </div>
       <div class="shots" aria-hidden="true">
         {#each shots as s (s.id)}
           <span class="shot" class:rtl={s.from !== me}><Heart size={18} color={s.from === me ? COLORS[0] : COLORS[1]} /></span>
@@ -270,8 +306,8 @@
         colorOpp={COLORS[1]}
       />
       <div class="progress muted">
-        Gegner-Sudoku: {game.players[opp].filled}/81
-        <button class="leave" onclick={onLeave}>Verlassen</button>
+        {#if adventure}Stufe {room.stage} · Gegner greift im Takt an{:else}Gegner-Sudoku: {game.players[opp].filled}/81{/if}
+        <button class="leave" onclick={onLeave}>{adventure ? 'Pause' : 'Verlassen'}</button>
       </div>
     </div>
 
@@ -304,7 +340,13 @@
 </div>
 
 {#if room.phase === 'finished' && game.winner !== null}
-  <Finish {game} onRematch={() => send({ t: 'rematch' })} {onLeave} />
+  <Finish
+    {game}
+    mode={room.mode}
+    reward={room.reward}
+    onRematch={() => (adventure ? onNext?.() : send({ t: 'rematch' }))}
+    onLeave={() => (adventure ? onOverview?.() : onLeave())}
+  />
 {/if}
 
 <style>
@@ -316,7 +358,13 @@
   .portrait .side { display: contents; }
   .fighters { position: relative; display: flex; align-items: center; gap: 4px; background: white; border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow); }
   .vs { display: flex; flex-direction: column; align-items: center; flex: none; }
+  .clock.ot { color: var(--red); animation: beat 1s ease-in-out infinite; }
+  @keyframes beat { 50% { transform: scale(1.15); } }
   .clock { font-size: 0.72rem; font-weight: 800; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .bursts { position: absolute; inset: 0; pointer-events: none; }
+  .burst { position: absolute; left: 6%; top: 50%; width: 80px; height: 80px; margin-top: -40px; border-radius: 50%; border: 6px solid #ffb84d; box-shadow: 0 0 18px #ffd27a; animation: burst 0.85s ease-out forwards; }
+  .burst.right { left: auto; right: 6%; }
+  @keyframes burst { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
   .shots { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .shot { position: absolute; top: 40%; left: 15%; animation: fly 0.45s ease-in forwards; }
   .shot.rtl { left: auto; right: 15%; animation-name: flyback; }

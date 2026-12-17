@@ -4,9 +4,11 @@ import type { GameEvent } from '../../../shared/src/engine';
 
 type Status = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'failed';
 
-export const conn = $state<{ status: Status; code: string | null; room: RoomView | null; error: string | null }>({
+/** code = Raumcode, oder 'ABENTEUER' für den Solo-Kampf (dann ist adventure der Profil-Code). */
+export const conn = $state<{ status: Status; code: string | null; adventure: string | null; room: RoomView | null; error: string | null }>({
   status: 'idle',
   code: null,
+  adventure: null,
   room: null,
   error: null,
 });
@@ -35,6 +37,17 @@ export async function createRoom(): Promise<string> {
 
 export function connect(code: string): void {
   conn.code = code;
+  conn.adventure = null;
+  conn.error = null;
+  wanted = true;
+  open();
+}
+
+/** Abenteuer: Verbindung zum eigenen Profil-Server. */
+export function connectAdventure(profileCode: string): void {
+  conn.code = 'ABENTEUER';
+  conn.adventure = profileCode;
+  conn.room = null;
   conn.error = null;
   wanted = true;
   open();
@@ -62,12 +75,15 @@ function open(): void {
   if (!conn.code) return;
   conn.status = conn.room ? 'reconnecting' : 'connecting';
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const sock = new WebSocket(`${proto}://${location.host}/api/rooms/${conn.code}/ws`);
+  const path = conn.adventure ? `/api/adventure/ws?p=${conn.adventure}` : `/api/rooms/${conn.code}/ws`;
+  const sock = new WebSocket(`${proto}://${location.host}${path}`);
   ws = sock;
   sock.onopen = () => {
     retry = 0;
-    const token = localStorage.getItem(tokenKey(conn.code!)) ?? undefined;
-    sock.send(JSON.stringify({ t: 'join', token } satisfies ClientMsg));
+    if (!conn.adventure) {
+      const token = localStorage.getItem(tokenKey(conn.code!)) ?? undefined;
+      sock.send(JSON.stringify({ t: 'join', token } satisfies ClientMsg));
+    }
     pingTimer = setInterval(() => sock.readyState === 1 && sock.send('ping'), 10_000);
   };
   sock.onmessage = (e) => {
@@ -88,10 +104,17 @@ function open(): void {
       if (msg.events.length) for (const l of listeners) l(msg.events, msg.room);
     }
   };
-  sock.onclose = () => {
+  sock.onclose = (e) => {
     if (ws !== sock) return;
     ws = null;
     if (pingTimer) clearInterval(pingTimer);
+    if (e.code === 4001) {
+      // Auf einem anderen Gerät / Tab geöffnet → nicht zurückkämpfen.
+      wanted = false;
+      conn.status = 'failed';
+      conn.error = 'Das Spiel wurde auf einem anderen Gerät oder Tab geöffnet.';
+      return;
+    }
     if (!wanted) return;
     conn.status = 'reconnecting';
     const delay = Math.min(5000, 500 * 2 ** retry++);

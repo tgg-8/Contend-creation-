@@ -1,9 +1,13 @@
 <script lang="ts">
-  import Animal from './Animal.svelte';
+  import Monster from './Monster.svelte';
   import Heart from './Heart.svelte';
+  import Coin from './Coin.svelte';
   import type { GameView } from '../../../shared/src/view';
+  import type { Reward } from '../../../shared/src/progress';
 
-  let { game, onRematch, onLeave }: { game: GameView; onRematch: () => void; onLeave: () => void } = $props();
+  let { game, mode, reward, onRematch, onLeave }: {
+    game: GameView; mode: 'duell' | 'abenteuer'; reward: Reward | null; onRematch: () => void; onLeave: () => void;
+  } = $props();
   const w = $derived(game.players[game.winner!]);
   const iWon = $derived(game.winner === game.me);
   const minutes = $derived(Math.floor(game.time / 60000));
@@ -16,6 +20,7 @@
     ['Runden', (s) => s.laps],
     ['Sudokus gelöst', (s) => s.solved],
     ['Hinweise genutzt', (s) => s.hintsUsed],
+    ['Fähigkeiten', (s) => s.abilities],
   ];
   const confetti = Array.from({ length: 22 }, (_, i) => ({ left: (i * 37) % 100, delay: (i % 7) * 0.35, dur: 2.6 + (i % 5) * 0.4, size: 14 + (i % 4) * 6, color: ['#ff8fab', '#a993ff', '#6fd6aa', '#ffc94d'][i % 4] }));
 </script>
@@ -27,11 +32,20 @@
     {/each}
   </div>
   <div class="card box">
-    <div class="winner"><Animal animal={w.animal} mood="happy" size={120} /></div>
-    <h1>{iWon ? 'Du hast gewonnen!' : `${w.name} hat gewonnen!`}</h1>
-    <p class="muted">{w.animalName} ist der Champion · Spielzeit {minutes}:{seconds}</p>
+    <div class="winner"><Monster monster={w.monster} mood="happy" size={124} hue={w.hue} boss={w.boss} /></div>
+    <h1>{iWon ? 'Du hast gewonnen!' : mode === 'abenteuer' ? `${w.monsterName} hat gewonnen!` : `${w.name} hat gewonnen!`}</h1>
+    <p class="muted">{w.monsterName} ist der Champion · Spielzeit {minutes}:{seconds}</p>
+    {#if reward}
+      <div class="reward">
+        <span class="rc"><Coin size={20} /> +{reward.coins}</span>
+        <span>+{reward.xp} EP</span>
+        {#if reward.levelAfter > reward.levelBefore}<span class="up">Level {reward.levelAfter}!</span>{/if}
+      </div>
+    {:else if mode === 'duell'}
+      <p class="muted small">Belohnung gibt es, wenn ihr mit zwei eigenen Profilen spielt.</p>
+    {/if}
     <table>
-      <thead><tr><th></th><th>{game.players[game.me].name}</th><th>{game.players[game.me === 0 ? 1 : 0].name}</th></tr></thead>
+      <thead><tr><th></th><th>{game.players[game.me].name}</th><th>{mode === 'abenteuer' ? game.players[game.me === 0 ? 1 : 0].monsterName : game.players[game.me === 0 ? 1 : 0].name}</th></tr></thead>
       <tbody>
         {#each rows as [label, get]}
           <tr><td>{label}</td><td>{get(game.players[game.me].stats)}</td><td>{get(game.players[game.me === 0 ? 1 : 0].stats)}</td></tr>
@@ -39,8 +53,13 @@
       </tbody>
     </table>
     <div class="actions">
-      <button class="btn" onclick={onRematch}>Revanche!</button>
-      <button class="btn secondary" onclick={onLeave}>Startseite</button>
+      {#if mode === 'abenteuer'}
+        <button class="btn" onclick={onRematch}>{iWon ? 'Nächster Kampf' : 'Nochmal'}</button>
+        <button class="btn secondary" onclick={onLeave}>Übersicht</button>
+      {:else}
+        <button class="btn" onclick={onRematch}>Revanche!</button>
+        <button class="btn secondary" onclick={onLeave}>Startseite</button>
+      {/if}
     </div>
   </div>
 </div>
@@ -57,6 +76,10 @@
   td { padding: 5px 4px; border-top: 1px solid var(--line); }
   td:first-child { text-align: left; color: var(--ink-soft); }
   td:not(:first-child) { font-weight: 800; }
+  .reward { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; font-weight: 900; }
+  .reward span { background: var(--lav-soft); border-radius: 999px; padding: 4px 12px; display: inline-flex; align-items: center; gap: 4px; }
+  .reward .up { background: #ffc94d; color: #6b4300; animation: hop 0.8s ease-in-out infinite; }
+  .small { font-size: 0.85rem; }
   .actions { display: flex; gap: 10px; width: 100%; }
   .actions .btn { flex: 1; }
   .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
