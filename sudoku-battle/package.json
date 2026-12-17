@@ -1,0 +1,29 @@
+{
+  "name": "sudoku-battle",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && wrangler dev",
+    "dev:web": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:e2e": "playwright test --trace off",
+    "check": "tsc --noEmit -p tsconfig.json",
+    "gen-puzzles": "tsx shared/scripts/gen-puzzles.ts",
+    "sim": "tsx sim/simulate.ts",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261216.1",
+    "@playwright/test": "^1.66.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^26.6.12",
+    "svelte": "^5.61.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.175.0"
+  }
+}
