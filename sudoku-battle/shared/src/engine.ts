@@ -4,17 +4,43 @@
  * Läuft auf dem Server und in der Simulation.
  */
 import { BALANCE, type SurpriseEffect, type TileType } from './balance';
-import { type AnimalId, statsFor } from './animals';
+import type { AbilityId, MonsterId } from './monsters';
 import { type Grid, type Puzzle, pickPuzzle } from './sudoku';
 import type { PlayerSettings } from './settings';
 
 export type PlayerIndex = 0 | 1;
 
+/** Fähigkeit mit fertig ausgerechneter Stärke (siehe progress.ts). */
+export interface AbilitySpec {
+  id: AbilityId;
+  /** Multiplikator auf die Grundwerte in BALANCE.abilities.values. */
+  power: number;
+  /** Richtige Zahlen bis zum Auslösen. */
+  every: number;
+}
+
+/** Computergegner (Abenteuer): handelt im Takt statt Sudoku zu lösen. */
+export interface BotSpec {
+  /** Mittlere Zeit zwischen zwei Aktionen in ms. */
+  intervalMs: number;
+  /** Zufällige Streuung ± Anteil. */
+  jitter: number;
+}
+
 export interface PlayerSetup {
   name: string;
-  animal: AnimalId;
-  animalName: string;
+  monster: MonsterId;
+  monsterName: string;
   settings: PlayerSettings;
+  /** Anzeige: Level des Monsters. */
+  level?: number;
+  /** Zuschläge in Prozent (aus Level und Seltenheit). */
+  bonus?: { hp: number; attack: number };
+  ability?: AbilitySpec;
+  bot?: BotSpec;
+  /** Anzeige: Farbvariante (Farbton-Drehung in Grad) und Boss. */
+  hue?: number;
+  boss?: boolean;
 }
 
 export interface PlayerStats {
@@ -25,6 +51,7 @@ export interface PlayerStats {
   laps: number;
   solved: number;
   hintsUsed: number;
+  abilities: number;
 }
 
 export interface Poison {
@@ -51,13 +78,23 @@ export interface PlayerState extends PlayerSetup {
   board: Grid;
   hintsLeft: number;
   stats: PlayerStats;
+  /** Richtige Zahlen seit dem letzten Auslösen der Fähigkeit. */
+  charge: number;
+  /** Treffer, die noch teilweise zurückgeworfen werden (Steinpanzer). */
+  thorns: number;
+  /** Gelähmt: nächster eigener Angriff verpufft. */
+  stunned: boolean;
+  /** Nur Bots: Spielzeit der nächsten Aktion. */
+  botNextAt: number | null;
 }
 
 export type GameEvent =
-  | { t: 'attack'; from: PlayerIndex; amount: number; blocked: number; kind: 'normal' | 'extra' | 'lap' | 'finale' | 'gift' | 'doppelt' }
+  | { t: 'attack'; from: PlayerIndex; amount: number; blocked: number; kind: 'normal' | 'extra' | 'lap' | 'finale' | 'gift' | 'doppelt' | 'faehigkeit' | 'stachel' }
   | { t: 'heal'; p: PlayerIndex; amount: number }
   | { t: 'shield'; p: PlayerIndex; amount: number }
-  | { t: 'status'; p: PlayerIndex; kind: 'doppelt' | 'schwaechen' | 'gift' }
+  | { t: 'status'; p: PlayerIndex; kind: 'doppelt' | 'schwaechen' | 'gift' | 'brand' | 'gelaehmt' | 'verpufft' | 'stacheln' }
+  | { t: 'ability'; p: PlayerIndex; ability: AbilityId }
+  | { t: 'act'; p: PlayerIndex; value: number }
   | { t: 'move'; p: PlayerIndex; from: number; to: number; steps: number }
   | { t: 'tile'; p: PlayerIndex; tile: TileType; effect: SurpriseEffect | 'start' }
   | { t: 'correct'; p: PlayerIndex; cell: number; value: number }
@@ -92,14 +129,18 @@ function newPuzzleFor(g: GameState, pl: PlayerState): void {
   pl.hintsLeft = pl.settings.hints;
 }
 
+function botDelay(g: GameState, bot: BotSpec): number {
+  return Math.max(500, Math.round(bot.intervalMs * (1 + bot.jitter * (2 * rand(g) - 1))));
+}
+
 function createPlayer(g: GameState, s: PlayerSetup): PlayerState {
-  const st = statsFor(s.animal);
-  const maxHp = Math.round(s.settings.hp * (1 + st.hpBonus / 100));
+  const bonus = s.bonus ?? { hp: 0, attack: 0 };
+  const maxHp = Math.round(s.settings.hp * (1 + bonus.hp / 100));
   const pl: PlayerState = {
     ...s,
     maxHp,
     hp: maxHp,
-    attackMult: (s.settings.attack / 100) * (1 + st.attackBonus / 100),
+    attackMult: (s.settings.attack / 100) * (1 + bonus.attack / 100),
     pos: 0,
     lapProgress: 0,
     shield: 0,
@@ -109,9 +150,14 @@ function createPlayer(g: GameState, s: PlayerSetup): PlayerState {
     puzzle: { givens: [], solution: [] },
     board: [],
     hintsLeft: 0,
-    stats: { correct: 0, wrong: 0, damageDealt: 0, healed: 0, laps: 0, solved: 0, hintsUsed: 0 },
+    stats: { correct: 0, wrong: 0, damageDealt: 0, healed: 0, laps: 0, solved: 0, hintsUsed: 0, abilities: 0 },
+    charge: 0,
+    thorns: 0,
+    stunned: false,
+    botNextAt: null,
   };
-  newPuzzleFor(g, pl);
+  if (s.bot) pl.botNextAt = botDelay(g, s.bot);
+  else newPuzzleFor(g, pl);
   return pl;
 }
 
@@ -124,12 +170,17 @@ export function createGame(setups: [PlayerSetup, PlayerSetup], seed: number): Ga
 // ---------- Kampf ----------
 
 /** Angriff von `from` auf das gegnerische Tier. `consume` = verbraucht Doppelt/Schwächung. */
-function attack(g: GameState, from: PlayerIndex, base: number, kind: Extract<GameEvent, { t: 'attack' }>['kind'], ev: GameEvent[], consume = true): void {
-  if (g.winner !== null) return;
+function attack(g: GameState, from: PlayerIndex, base: number, kind: Extract<GameEvent, { t: 'attack' }>['kind'], ev: GameEvent[], consume = true): number {
+  if (g.winner !== null) return 0;
   const a = g.players[from];
   const d = g.players[other(from)];
   let amount = base * a.attackMult;
   let shownKind = kind;
+  if (consume && a.stunned) {
+    a.stunned = false;
+    ev.push({ t: 'status', p: from, kind: 'verpufft' });
+    return 0;
+  }
   if (consume) {
     if (a.doubleNext) {
       amount *= BALANCE.effects.doubleFactor;
@@ -151,6 +202,98 @@ function attack(g: GameState, from: PlayerIndex, base: number, kind: Extract<Gam
   a.stats.damageDealt += dealt;
   ev.push({ t: 'attack', from, amount: dealt, blocked, kind: shownKind });
   checkWin(g, ev);
+  // Steinpanzer: ein Teil des Treffers fliegt zurück.
+  if (d.thorns > 0 && dealt > 0 && g.winner === null) {
+    d.thorns--;
+    const back = Math.min(a.hp, Math.max(1, Math.round(dealt * (BALANCE.abilities.values.steinpanzer.thornsFactor ?? 0.5))));
+    a.hp -= back;
+    d.stats.damageDealt += back;
+    ev.push({ t: 'attack', from: other(from), amount: back, blocked: 0, kind: 'stachel' });
+    checkWin(g, ev);
+  }
+  return dealt;
+}
+
+function addShield(g: GameState, p: PlayerIndex, amount: number, max: number, ev: GameEvent[]): void {
+  const pl = g.players[p];
+  const before = pl.shield;
+  pl.shield = Math.max(before, Math.min(max, pl.shield + Math.round(amount)));
+  ev.push({ t: 'shield', p, amount: pl.shield - before });
+}
+
+function burn(g: GameState, p: PlayerIndex, ticks: number, ev: GameEvent[]): void {
+  const opp = g.players[other(p)];
+  const left = opp.poison && opp.poison.from === p ? opp.poison.ticksLeft : 0;
+  opp.poison = {
+    ticksLeft: Math.max(left, ticks),
+    nextAt: opp.poison?.nextAt ?? g.time + BALANCE.effects.poison.intervalMs,
+    damage: BALANCE.effects.poison.damagePerTick,
+    from: p,
+  };
+  ev.push({ t: 'status', p: other(p), kind: 'brand' });
+}
+
+function fireAbility(g: GameState, p: PlayerIndex, ev: GameEvent[]): void {
+  const pl = g.players[p];
+  const spec = pl.ability;
+  if (!spec || g.winner !== null) return;
+  const V = BALANCE.abilities.values[spec.id];
+  const pw = spec.power;
+  const opp = g.players[other(p)];
+  pl.stats.abilities++;
+  ev.push({ t: 'ability', p, ability: spec.id });
+  switch (spec.id) {
+    case 'heilquelle':
+      heal(g, p, (V.heal ?? 0) * pw, ev);
+      break;
+    case 'funkenregen':
+    case 'feueratem':
+      attack(g, p, (V.damage ?? 0) * pw, 'faehigkeit', ev, false);
+      if (g.winner === null) burn(g, p, Math.round((V.burnTicks ?? 0) * pw), ev);
+      break;
+    case 'flauschschild':
+      addShield(g, p, (V.shield ?? 0) * pw, BALANCE.abilities.maxShield, ev);
+      break;
+    case 'sporen':
+      attack(g, p, (V.damage ?? 0) * pw, 'faehigkeit', ev, false);
+      if (g.winner === null) {
+        opp.weakened = true;
+        ev.push({ t: 'status', p: other(p), kind: 'schwaechen' });
+      }
+      break;
+    case 'schnappbiss':
+      attack(g, p, (V.damage ?? 0) * pw, 'faehigkeit', ev, false);
+      break;
+    case 'steinpanzer':
+      addShield(g, p, (V.shield ?? 0) * pw, BALANCE.abilities.maxShield, ev);
+      pl.thorns = Math.max(pl.thorns, Math.round((V.thorns ?? 0) * Math.min(pw, 1.5)));
+      ev.push({ t: 'status', p, kind: 'stacheln' });
+      break;
+    case 'blitz':
+      attack(g, p, (V.damage ?? 0) * pw, 'faehigkeit', ev, false);
+      if (g.winner === null) {
+        opp.stunned = true;
+        if (opp.botNextAt !== null) opp.botNextAt += BALANCE.abilities.stunDelayMs;
+        ev.push({ t: 'status', p: other(p), kind: 'gelaehmt' });
+      }
+      break;
+    case 'mondbiss': {
+      const dealt = attack(g, p, (V.damage ?? 0) * pw, 'faehigkeit', ev, false);
+      if (g.winner === null && dealt > 0) heal(g, p, dealt, ev);
+      break;
+    }
+  }
+}
+
+/** Nach jeder richtigen Zahl / Bot-Aktion: Fähigkeit aufladen und ggf. auslösen. */
+function charge(g: GameState, p: PlayerIndex, ev: GameEvent[]): void {
+  const pl = g.players[p];
+  if (!pl.ability || g.winner !== null) return;
+  pl.charge++;
+  if (pl.charge >= pl.ability.every) {
+    pl.charge = 0;
+    fireAbility(g, p, ev);
+  }
 }
 
 function heal(g: GameState, p: PlayerIndex, amount: number, ev: GameEvent[]): void {
@@ -196,12 +339,9 @@ function applyEffect(g: GameState, p: PlayerIndex, effect: SurpriseEffect, mult:
     case 'heilen':
       heal(g, p, E.heal * mult, ev);
       break;
-    case 'schild': {
-      const before = me.shield;
-      me.shield = Math.min(E.maxShield, me.shield + Math.round(E.shield * mult));
-      ev.push({ t: 'shield', p, amount: me.shield - before });
+    case 'schild':
+      addShield(g, p, E.shield * mult, E.maxShield, ev);
       break;
-    }
     case 'doppelt':
       me.doubleNext = true;
       ev.push({ t: 'status', p, kind: 'doppelt' });
@@ -278,6 +418,7 @@ export function placeNumber(g: GameState, p: PlayerIndex, cell: number, value: n
   if (g.winner !== null || !validCell(cell)) return ev;
   if (!Number.isInteger(value) || value < 1 || value > 9) return ev;
   const pl = g.players[p];
+  if (pl.bot) return ev;
   if (pl.board[cell] !== 0) return ev; // vorgegeben oder schon gelöst
   if (pl.puzzle.solution[cell] === value) {
     pl.board[cell] = value;
@@ -286,6 +427,7 @@ export function placeNumber(g: GameState, p: PlayerIndex, cell: number, value: n
     attack(g, p, BALANCE.combat.baseDamage, 'normal', ev, true);
     if (g.winner === null) move(g, p, value, ev);
     afterFill(g, p, ev);
+    charge(g, p, ev);
   } else {
     pl.stats.wrong++;
     const L = BALANCE.path.tiles.length;
@@ -303,7 +445,7 @@ export function placeNumber(g: GameState, p: PlayerIndex, cell: number, value: n
 export function useHint(g: GameState, p: PlayerIndex, cell?: number): GameEvent[] {
   const ev: GameEvent[] = [];
   const pl = g.players[p];
-  if (g.winner !== null || pl.hintsLeft <= 0) return ev;
+  if (g.winner !== null || pl.hintsLeft <= 0 || pl.bot) return ev;
   let target = validCell(cell) && pl.board[cell] === 0 ? cell : -1;
   if (target < 0) {
     const empty = pl.board.map((v, i) => (v === 0 ? i : -1)).filter((i) => i >= 0);
@@ -318,22 +460,44 @@ export function useHint(g: GameState, p: PlayerIndex, cell?: number): GameEvent[
   return ev;
 }
 
-/** Lässt Spielzeit vergehen (nur während das Spiel läuft!). Verarbeitet Gift. */
+/** Bot-Aktion: würfelt 1–9, greift an, zieht und lädt die Fähigkeit. */
+function botAct(g: GameState, p: PlayerIndex, ev: GameEvent[]): void {
+  const pl = g.players[p];
+  const value = 1 + Math.floor(rand(g) * 9);
+  pl.stats.correct++;
+  ev.push({ t: 'act', p, value });
+  attack(g, p, BALANCE.combat.baseDamage, 'normal', ev, true);
+  if (g.winner === null) move(g, p, value, ev);
+  charge(g, p, ev);
+  pl.botNextAt = g.time + botDelay(g, pl.bot!);
+}
+
+/** Nächstes geplantes Ereignis (Gift oder Bot), sortiert nach Zeit. */
+function nextEvent(g: GameState): { at: number; p: PlayerIndex; kind: 'gift' | 'bot' } | null {
+  let best: { at: number; p: PlayerIndex; kind: 'gift' | 'bot' } | null = null;
+  for (const p of [0, 1] as PlayerIndex[]) {
+    const pl = g.players[p];
+    if (pl.poison && (!best || pl.poison.nextAt < best.at)) best = { at: pl.poison.nextAt, p, kind: 'gift' };
+    if (pl.botNextAt !== null && (!best || pl.botNextAt < best.at)) best = { at: pl.botNextAt, p, kind: 'bot' };
+  }
+  return best;
+}
+
+/** Lässt Spielzeit vergehen (nur während das Spiel läuft!). Verarbeitet Gift und Bot-Aktionen. */
 export function advanceTime(g: GameState, ms: number): GameEvent[] {
   const ev: GameEvent[] = [];
   if (g.winner !== null || ms <= 0) return ev;
   const end = g.time + ms;
   for (;;) {
-    // nächstes Gift-Ereignis bestimmen
-    let next: PlayerIndex | null = null;
-    for (const p of [0, 1] as PlayerIndex[]) {
-      const po = g.players[p].poison;
-      if (po && po.nextAt <= end && (next === null || po.nextAt < g.players[next].poison!.nextAt)) next = p;
+    const next = nextEvent(g);
+    if (!next || next.at > end || g.winner !== null) break;
+    g.time = Math.max(g.time, next.at);
+    if (next.kind === 'bot') {
+      botAct(g, next.p, ev);
+      continue;
     }
-    if (next === null || g.winner !== null) break;
-    const victim = g.players[next];
+    const victim = g.players[next.p];
     const po = victim.poison!;
-    g.time = po.nextAt;
     const dmg = Math.min(victim.hp, po.damage);
     victim.hp -= dmg;
     g.players[po.from].stats.damageDealt += dmg;
@@ -350,6 +514,5 @@ export function advanceTime(g: GameState, ms: number): GameEvent[] {
 /** Zeitpunkt (Spielzeit) des nächsten geplanten Ereignisses, oder null. */
 export function nextScheduledTime(g: GameState): number | null {
   if (g.winner !== null) return null;
-  const times = g.players.map((p) => p.poison?.nextAt).filter((t): t is number => t !== undefined);
-  return times.length ? Math.min(...times) : null;
+  return nextEvent(g)?.at ?? null;
 }

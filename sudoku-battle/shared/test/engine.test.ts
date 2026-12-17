@@ -12,7 +12,7 @@ beforeAll(() => { (BALANCE.combat as { comeback: number }).comeback = 0; });
 afterAll(() => { (BALANCE.combat as { comeback: number }).comeback = COMEBACK; });
 
 function setup(over: Partial<PlayerSetup['settings']> = {}): PlayerSetup {
-  return { name: 'A', animal: 'katze', animalName: 'Mochi', settings: { ...defaultSettings(), ...over } };
+  return { name: 'A', monster: 'blubb', monsterName: 'Mochi', settings: { ...defaultSettings(), ...over } };
 }
 function game(seed = 7, s0 = {}, s1 = {}): GameState {
   return createGame([setup(s0), setup(s1)], seed);

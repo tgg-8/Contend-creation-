@@ -2,6 +2,7 @@
 import worker from './index';
 import { STATIC } from './static.gen';
 export { Room } from './room';
+export { Profile } from './profile';
 
 function serve(req: Request): Response {
   const path = new URL(req.url).pathname;
@@ -14,7 +15,7 @@ function serve(req: Request): Response {
 }
 
 export default {
-  fetch(req: Request, env: { ROOMS: DurableObjectNamespace }): Promise<Response> {
+  fetch(req: Request, env: { ROOMS: DurableObjectNamespace; PROFILES: DurableObjectNamespace }): Promise<Response> {
     return worker.fetch(req, { ...env, ASSETS: { fetch: async (r: Request) => serve(r) } as unknown as Fetcher });
   },
 };

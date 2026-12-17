@@ -8,6 +8,8 @@ import { applyPreset, type PlayerSettings } from '../shared/src/settings';
 import { createRng, type Rng } from '../shared/src/rng';
 import type { Difficulty } from '../shared/src/sudoku';
 import { BALANCE, type PresetId } from '../shared/src/balance';
+import { MONSTERS, type MonsterId } from '../shared/src/monsters';
+import { abilitySpec, adventureSetups, applyAdventureResult, makeEnemy, newProfile, myLevel, type Profile } from '../shared/src/progress';
 
 /** Sekunden pro richtig gesetzter Zahl und Fehlerquote je Schwierigkeit. Grobe Werte typischer Spieler. */
 export interface Skill {
@@ -53,20 +55,24 @@ export interface Result {
   solved: [number, number];
 }
 
-export function simulateGame(skills: [Skill, Skill], settings: [PlayerSettings, PlayerSettings], seed: number): Result {
+/** Duell: beide Monster mit Duell-Werten (wie auf dem Server). Ohne Angabe: zufällige Monster. */
+export function simulateGame(skills: [Skill, Skill], settings: [PlayerSettings, PlayerSettings], seed: number, monsters?: [MonsterId, MonsterId]): Result {
   const rng = createRng(seed);
-  const g: GameState = createGame(
-    [
-      { name: 'A', animal: 'katze', animalName: 'A', settings: settings[0] },
-      { name: 'B', animal: 'hase', animalName: 'B', settings: settings[1] },
-    ],
-    seed ^ 0x9e3779b9,
-  );
-  const bots: Bot[] = skills.map((s, i) => ({ skill: s, nextAt: thinkTime(rng, s.secondsPerCell[settings[i].difficulty]) }));
+  const ms = monsters ?? [MONSTERS[Math.floor(rng() * MONSTERS.length)].id, MONSTERS[Math.floor(rng() * MONSTERS.length)].id];
+  const setup = (i: 0 | 1) => ({
+    name: 'AB'[i], monster: ms[i], monsterName: 'AB'[i], settings: settings[i],
+    ability: abilitySpec(ms[i], BALANCE.duel.level, true),
+  });
+  const g: GameState = createGame([setup(0), setup(1)], seed ^ 0x9e3779b9);
+  return playOut(g, skills.map((s, i) => ({ skill: s, nextAt: thinkTime(rng, s.secondsPerCell[settings[i].difficulty]) })), rng);
+}
+
+/** Spielt eine Partie zu Ende. bots[i] = null → Spieler i ist ein Engine-Bot (Abenteuer-Gegner). */
+function playOut(g: GameState, bots: (Bot | null)[], rng: Rng): Result {
   const LIMIT = 60 * 60 * 1000;
   while (g.winner === null && g.time < LIMIT) {
-    const p: PlayerIndex = bots[0].nextAt <= bots[1].nextAt ? 0 : 1;
-    const bot = bots[p];
+    const p: PlayerIndex = !bots[1] || (bots[0] && bots[0].nextAt <= bots[1].nextAt) ? 0 : 1;
+    const bot = bots[p]!;
     advanceTime(g, bot.nextAt - g.time);
     if (g.winner !== null) break;
     const pl = g.players[p];
@@ -95,6 +101,80 @@ export function simulateGame(skills: [Skill, Skill], settings: [PlayerSettings, 
     laps: [g.players[0].stats.laps, g.players[1].stats.laps],
     solved: [g.players[0].stats.solved, g.players[1].stats.solved],
   };
+}
+
+// ---------- Abenteuer ----------
+
+export interface AdventureSummary {
+  label: string;
+  winRate: number;
+  /** Siegquote in den ersten 10 Kämpfen / in den Kämpfen 41–60. */
+  earlyWin: number;
+  lateWin: number;
+  medianMinutes: number;
+  stage: number;
+  level: number;
+  coins: number;
+}
+
+/** Ein Spieler kämpft `fights`-mal hintereinander im Abenteuer (mit Level-Aufstieg und Anpassung). */
+export function simulateAdventure(skill: Skill, difficulty: Difficulty, fights: number, seed: number, monster: MonsterId = 'blubb'): {
+  wins: boolean[];
+  minutes: number[];
+  profile: Profile;
+} {
+  const rng = createRng(seed);
+  const p = newProfile(seed);
+  p.adventure.difficulty = difficulty;
+  p.monsters[monster] ??= { level: 1, xp: 0, nickname: monster };
+  p.selected = monster;
+  const wins: boolean[] = [];
+  const minutes: number[] = [];
+  for (let i = 0; i < fights; i++) {
+    const enemy = makeEnemy(p);
+    const g = createGame(adventureSetups(p, enemy), Math.floor(rng() * 2 ** 32));
+    const r = playOut(g, [{ skill, nextAt: thinkTime(rng, skill.secondsPerCell[difficulty]) }, null], rng);
+    const me = g.players[0];
+    const won = r.winner === 0;
+    applyAdventureResult(p, enemy, won, me.stats.correct >= 8 ? g.time / me.stats.correct : null, Math.floor(rng() * 2 ** 32));
+    wins.push(won);
+    minutes.push(r.minutes);
+  }
+  return { wins, minutes, profile: p };
+}
+
+export function runAdventure(label: string, skill: Skill, difficulty: Difficulty, players: number, fights = 60): AdventureSummary {
+  const all = Array.from({ length: players }, (_, i) => simulateAdventure(skill, difficulty, fights, 500 + i * 104729));
+  const rate = (from: number, to: number) => {
+    const xs = all.flatMap((a) => a.wins.slice(from, to));
+    return xs.filter(Boolean).length / Math.max(1, xs.length);
+  };
+  const avg = (f: (a: (typeof all)[number]) => number) => all.reduce((s, a) => s + f(a), 0) / all.length;
+  return {
+    label,
+    winRate: rate(0, fights),
+    earlyWin: rate(0, 10),
+    lateWin: rate(Math.max(0, fights - 20), fights),
+    medianMinutes: median(all.flatMap((a) => a.minutes)),
+    stage: avg((a) => a.profile.adventure.stage),
+    level: avg((a) => myLevel(a.profile)),
+    coins: avg((a) => a.profile.coins),
+  };
+}
+
+/** Jede Fähigkeit im Duell gegen zufällige andere: Siegquote des Monsters (gleich starke Spieler). */
+export function abilityMatrix(n: number): { monster: MonsterId; winRate: number }[] {
+  const eq = applyPreset('ausgeglichen', 1);
+  return MONSTERS.map((m, mi) => {
+    let wins = 0;
+    for (let i = 0; i < n; i++) {
+      const otherM = MONSTERS[(mi + 1 + (i % (MONSTERS.length - 1))) % MONSTERS.length].id;
+      const first = i % 2 === 0;
+      const r = simulateGame([SKILLS.mittel, SKILLS.mittel], eq, 7000 + i * 31 + mi * 1_000_003, first ? [m.id, otherM] : [otherM, m.id]);
+      if (r.winner === (first ? 0 : 1)) wins++;
+    }
+    return { monster: m.id, winRate: wins / n };
+  });
 }
 
 function median(a: number[]): number {
@@ -158,6 +238,29 @@ if (process.argv[1]?.includes('simulate')) {
       `${s.p10.toFixed(1)}–${s.p90.toFixed(1)}m`.padStart(11),
       s.avgLaps.toFixed(1).padStart(6),
       s.avgSolved.toFixed(2).padStart(7),
+    );
+  }
+  console.log('\nFähigkeiten im Duell (Siegquote je Monster, gleich starke Spieler)');
+  for (const r of abilityMatrix(n)) console.log(r.monster.padEnd(10), `${(r.winRate * 100).toFixed(0)}%`);
+  console.log('\nAbenteuer: 60 Kämpfe am Stück je Spieler (Blubb)');
+  console.log('Spieler'.padEnd(34), 'Siege', '1–10', '41–60', 'Dauer', 'Stufe', 'Level', 'Coins');
+  const advPlayers = Math.max(10, Math.round(n / 10));
+  for (const [label, skill, d] of [
+    ['durchschnittlich, mittel', SKILLS.mittel, 'mittel'],
+    ['stark, schwer', SKILLS.stark, 'schwer'],
+    ['Anfänger, leicht', SKILLS.schwach, 'leicht'],
+    ['Anfänger, mittel', SKILLS.schwach, 'mittel'],
+  ] as const) {
+    const a = runAdventure(label, skill, d, advPlayers);
+    console.log(
+      label.padEnd(34),
+      `${(a.winRate * 100).toFixed(0)}%`.padStart(5),
+      `${(a.earlyWin * 100).toFixed(0)}%`.padStart(5),
+      `${(a.lateWin * 100).toFixed(0)}%`.padStart(5),
+      `${a.medianMinutes.toFixed(1)}m`.padStart(6),
+      a.stage.toFixed(0).padStart(5),
+      a.level.toFixed(1).padStart(5),
+      a.coins.toFixed(0).padStart(5),
     );
   }
 }

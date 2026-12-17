@@ -3,7 +3,13 @@ import { DurableObject } from 'cloudflare:workers';
 import { RoomCore, newRoom, STALE_MS, type Out, type RoomState } from './roomCore';
 import { randomSeed } from '../../shared/src/rng';
 import type { PlayerIndex } from '../../shared/src/engine';
-import type { ServerMsg } from '../../shared/src/protocol';
+import { isProfileCode, type ServerMsg } from '../../shared/src/protocol';
+import { STARTERS, isMonsterId } from '../../shared/src/monsters';
+import type { Reward } from '../../shared/src/progress';
+
+export interface RoomEnv {
+  PROFILES: DurableObjectNamespace;
+}
 
 /** Unbenutzte Räume werden nach einer Woche gelöscht. */
 const CLEANUP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -18,10 +24,10 @@ function token(): string {
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-export class Room extends DurableObject<Record<string, never>> {
+export class Room extends DurableObject<RoomEnv> {
   private core: RoomCore | null = null;
 
-  constructor(ctx: DurableObjectState, env: Record<string, never>) {
+  constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     // Herzschlag der Geräte beantwortet Cloudflare selbst, ohne den Raum aufzuwecken.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -113,8 +119,49 @@ export class Room extends DurableObject<Record<string, never>> {
       return;
     }
     if (att?.seat == null) return;
-    this.deliver(this.core.handle(att.seat, msg, now), ws);
+    if (msg.t === 'profile') await this.checkOwnership(msg as Record<string, unknown>);
+    this.deliver(this.core.handle(att.seat, msg, Date.now()), ws);
+    await this.rewards();
     await this.save();
+  }
+
+  private profileStub(code: string) {
+    return this.env.PROFILES.get(this.env.PROFILES.idFromName(code));
+  }
+
+  /** Nur Monster aus dem eigenen Profil (oder Start-Monster) dürfen mitspielen. */
+  private async checkOwnership(msg: Record<string, unknown>): Promise<void> {
+    let owned: string[] = STARTERS;
+    if (isProfileCode(msg.profile)) {
+      try {
+        const res = await this.profileStub(msg.profile).fetch('https://profil/api/owns', { method: 'POST' });
+        if (res.ok) owned = ((await res.json()) as { monsters: string[] }).monsters;
+        else delete msg.profile;
+      } catch {
+        delete msg.profile;
+      }
+    } else {
+      delete msg.profile;
+    }
+    if (!isMonsterId(msg.monster) || !owned.includes(msg.monster)) delete msg.monster;
+  }
+
+  /** Nach Spielende: Coins und EP in beiden Profilen verbuchen. */
+  private async rewards(): Promise<void> {
+    if (!this.core) return;
+    for (const job of this.core.takeRewardJobs()) {
+      try {
+        const res = await this.profileStub(job.profile).fetch('https://profil/api/duel-result', {
+          method: 'POST',
+          body: JSON.stringify({ won: job.won, monster: job.monster, key: job.key }),
+        });
+        if (!res.ok) continue;
+        const { reward } = (await res.json()) as { reward: Reward };
+        this.deliver(this.core.setReward(job.seat, reward));
+      } catch {
+        /* Profil nicht erreichbar – Partie zählt dann nicht */
+      }
+    }
   }
 
   private async dropped(ws: WebSocket): Promise<void> {
@@ -154,6 +201,7 @@ export class Room extends DurableObject<Record<string, never>> {
       }
     }
     this.deliver(this.core.wake(now));
+    await this.rewards();
     await this.save(false);
   }
 }

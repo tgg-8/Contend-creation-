@@ -46,14 +46,14 @@ describe('Lobby', () => {
   it('Profil wird übernommen und bereinigt', () => {
     const r = room();
     r.join(undefined, 0);
-    r.handle(0, { t: 'profile', name: '  Lena\u0007  ', animal: 'igel', animalName: 'x'.repeat(50) }, 0);
+    r.handle(0, { t: 'profile', name: '  Lena\u0007  ', monster: 'kiesel', monsterName: 'x'.repeat(50) }, 0);
     const s = r.state.seats[0]!;
     expect(s.name).toBe('Lena');
-    expect(s.animal).toBe('igel');
-    expect(s.animalName.length).toBe(20);
-    r.handle(0, { t: 'profile', name: '', animal: 'drache' as never, animalName: '' }, 0);
+    expect(s.monster).toBe('kiesel');
+    expect(s.monsterName.length).toBe(20);
+    r.handle(0, { t: 'profile', name: '', monster: 'drache' as never, monsterName: '' }, 0);
     expect(s.name).toBe('Lena');
-    expect(s.animal).toBe('igel');
+    expect(s.monster).toBe('kiesel');
   });
 
   it('Einstellungsänderung setzt "Bereit" beider zurück', () => {
@@ -162,5 +162,65 @@ describe('Spiel', () => {
   it('Balancing: Lebenspunkte kommen aus den Einstellungen', () => {
     const { r } = started();
     expect(r.state.game!.players[0].maxHp).toBe(BALANCE.settings.defaults.hp);
+  });
+});
+
+describe('Monster und Belohnungen im Duell', () => {
+  function finish(r: ReturnType<typeof started>['r']) {
+    const g = r.state.game!;
+    g.players[1].hp = 1;
+    g.players[1].shield = 0;
+    g.players[1].thorns = 0;
+    const cell = emptyCell(r, 0);
+    r.handle(0, { t: 'place', cell, value: g.players[0].puzzle.solution[cell] }, 0);
+    expect(r.state.phase).toBe('finished');
+  }
+
+  it('Duell nutzt Duell-Werte: gleiche Fähigkeitsstärke, Level aus der Einstellung', () => {
+    const { r } = started();
+    const [a, b] = r.state.game!.players;
+    expect(a.level).toBe(BALANCE.duel.level);
+    expect(a.ability!.power).toBe(b.ability!.power);
+    expect(a.bonus).toBeUndefined();
+  });
+
+  it('Belohnung nur einmal und nur mit zwei verschiedenen Profilen', () => {
+    const r = room();
+    r.join(undefined, 0);
+    r.join(undefined, 0);
+    r.handle(0, { t: 'profile', name: 'A', monster: 'blubb', monsterName: 'A', profile: 'P1' }, 0);
+    r.handle(1, { t: 'profile', name: 'B', monster: 'glimmi', monsterName: 'B', profile: 'P2' }, 0);
+    r.handle(0, { t: 'ready', ready: true }, 0);
+    r.handle(1, { t: 'ready', ready: true }, 0);
+    finish(r);
+    const jobs = r.takeRewardJobs();
+    expect(jobs.map((j) => [j.seat, j.profile, j.won, j.monster])).toEqual([[0, 'P1', true, 'blubb'], [1, 'P2', false, 'glimmi']]);
+    expect(jobs[0].key).toBe(jobs[1].key);
+    expect(r.takeRewardJobs()).toEqual([]);
+    const out = r.setReward(0, { coins: 2, xp: 60, monster: 'blubb', levelBefore: 1, levelAfter: 2 });
+    expect(roomMsgs(out, 0)[0].room.reward?.coins).toBe(2);
+    expect(roomMsgs(out, 1)[0].room.reward).toBeNull();
+    // Revanche: neue Partie, neue Kennung
+    r.handle(0, { t: 'rematch' }, 0);
+    expect(r.viewFor(0).reward).toBeNull();
+  });
+
+  it('gleiches Profil auf beiden Plätzen bekommt nichts', () => {
+    const r = room();
+    r.join(undefined, 0);
+    r.join(undefined, 0);
+    r.handle(0, { t: 'profile', name: 'A', monster: 'blubb', monsterName: 'A', profile: 'P1' }, 0);
+    r.handle(1, { t: 'profile', name: 'B', monster: 'blubb', monsterName: 'B', profile: 'P1' }, 0);
+    r.handle(0, { t: 'ready', ready: true }, 0);
+    r.handle(1, { t: 'ready', ready: true }, 0);
+    finish(r);
+    expect(r.takeRewardJobs()).toEqual([]);
+  });
+
+  it('Profil-Code wird nie verschickt', () => {
+    const r = room();
+    r.join(undefined, 0);
+    const out = r.handle(0, { t: 'profile', name: 'A', monster: 'blubb', monsterName: 'A', profile: 'GEHEIMGEHEIM1234' }, 0);
+    expect(JSON.stringify(out)).not.toContain('GEHEIM');
   });
 });

@@ -3,7 +3,8 @@
  * Der Durable Object (room.ts) reicht nur Nachrichten, Zeit und Speicher durch.
  */
 import { BALANCE, type PresetId } from '../../shared/src/balance';
-import { ANIMALS, isAnimalId, type AnimalId } from '../../shared/src/animals';
+import { STARTERS, isMonsterId, monsterById, type MonsterId } from '../../shared/src/monsters';
+import { abilitySpec, type Reward } from '../../shared/src/progress';
 import {
   advanceTime, createGame, nextScheduledTime, placeNumber, useHint,
   type GameEvent, type GameState, type PlayerIndex,
@@ -15,10 +16,24 @@ import { viewFor } from '../../shared/src/view';
 export interface Seat {
   token: string;
   name: string;
-  animal: AnimalId;
-  animalName: string;
+  monster: MonsterId;
+  monsterName: string;
   ready: boolean;
   connected: boolean;
+  /** Profil-Code des Geräts (wird nie verschickt). */
+  profile?: string;
+  /** Belohnung der letzten Partie. */
+  reward?: Reward | null;
+}
+
+/** Auftrag an den Durable Object: Belohnung im Profil verbuchen. */
+export interface RewardJob {
+  seat: PlayerIndex;
+  profile: string;
+  won: boolean;
+  monster: MonsterId;
+  /** Eindeutig je Partie (gegen doppeltes Verbuchen). */
+  key: string;
 }
 
 export interface RoomState {
@@ -30,6 +45,12 @@ export interface RoomState {
   game: GameState | null;
   /** Wanduhr-Zeit, bis zu der die Spielzeit verrechnet ist. */
   lastWall: number;
+  /** Belohnungen dieser Partie schon verteilt? */
+  rewarded?: boolean;
+  /** Zähler der gestarteten Partien. */
+  gameNo?: number;
+  /** Zufallskennung des Raums (Codes werden nach einer Woche neu vergeben). */
+  roomId?: string;
 }
 
 export type Out = { to: PlayerIndex | 'self'; msg: ServerMsg };
@@ -77,12 +98,12 @@ export class RoomCore {
       if (seat === null) {
         return { seat: null, out: [{ to: 'self', msg: { t: 'error', code: 'voll', message: 'Dieser Raum ist schon voll.' } }] };
       }
-      const animal = ANIMALS[seat === 0 ? 0 : 1];
+      const monster = monsterById(STARTERS[seat]);
       s.seats[seat] = {
         token: this.makeToken(),
         name: seat === 0 ? 'Spieler 1' : 'Spieler 2',
-        animal: animal.id,
-        animalName: animal.defaultName,
+        monster: monster.id,
+        monsterName: monster.label,
         ready: false,
         connected: true,
       };
@@ -163,8 +184,9 @@ export class RoomCore {
       case 'profile':
         if (s.phase !== 'lobby') break;
         me.name = cleanName(msg.name, me.name);
-        if (isAnimalId(msg.animal)) me.animal = msg.animal;
-        me.animalName = cleanName(msg.animalName, me.animalName);
+        if (isMonsterId(msg.monster)) me.monster = msg.monster;
+        me.monsterName = cleanName(msg.monsterName, me.monsterName);
+        if (typeof msg.profile === 'string' && msg.profile.length <= 64) me.profile = msg.profile;
         break;
       case 'settings':
         if (s.phase !== 'lobby' || (msg.player !== 0 && msg.player !== 1)) break;
@@ -200,6 +222,8 @@ export class RoomCore {
         if (s.phase !== 'finished') break;
         s.phase = 'lobby';
         s.game = null;
+        s.rewarded = false;
+        for (const x of s.seats) if (x) x.reward = null;
         this.unready();
         break;
       default:
@@ -216,13 +240,18 @@ export class RoomCore {
     const s = this.state;
     const [a, b] = s.seats;
     if (!a || !b || !a.ready || !b.ready || !a.connected || !b.connected) return;
-    s.game = createGame(
-      [
-        { name: a.name, animal: a.animal, animalName: a.animalName, settings: s.settings[0] },
-        { name: b.name, animal: b.animal, animalName: b.animalName, settings: s.settings[1] },
-      ],
-      this.makeSeed(),
-    );
+    const setup = (x: Seat, i: PlayerIndex) => ({
+      name: x.name,
+      monster: x.monster,
+      monsterName: x.monsterName,
+      settings: s.settings[i],
+      level: BALANCE.duel.level,
+      ability: abilitySpec(x.monster, BALANCE.duel.level, true),
+    });
+    s.game = createGame([setup(a, 0), setup(b, 1)], this.makeSeed());
+    s.rewarded = false;
+    s.gameNo = (s.gameNo ?? 0) + 1;
+    s.roomId ??= this.makeToken();
     s.phase = 'playing';
     s.lastWall = now;
   }
@@ -232,9 +261,11 @@ export class RoomCore {
   viewFor(seat: PlayerIndex): RoomView {
     const s = this.state;
     const seatView = (x: Seat | null): SeatView | null =>
-      x && { name: x.name, animal: x.animal, animalName: x.animalName, ready: x.ready, connected: x.connected };
+      x && { name: x.name, monster: x.monster, monsterName: x.monsterName, ready: x.ready, connected: x.connected };
     return {
       code: s.code,
+      mode: 'duell',
+      reward: s.seats[seat]?.reward ?? null,
       phase: s.phase,
       me: seat,
       seats: [seatView(s.seats[0]), seatView(s.seats[1])],
@@ -242,6 +273,33 @@ export class RoomCore {
       preset: s.preset,
       game: s.game ? viewFor(s.game, seat) : null,
     };
+  }
+
+  /**
+   * Nach Spielende einmalig: Belohnungen, die der Durable Object in den Profilen verbuchen soll.
+   * Nur wenn beide Geräte verschiedene Profile haben (kein Coin-Sammeln gegen sich selbst).
+   */
+  takeRewardJobs(): RewardJob[] {
+    const s = this.state;
+    if (s.phase !== 'finished' || !s.game || s.game.winner === null || s.rewarded) return [];
+    s.rewarded = true;
+    const [a, b] = s.seats;
+    if (!a?.profile || !b?.profile || a.profile === b.profile) return [];
+    return ([0, 1] as PlayerIndex[]).map((i) => ({
+      seat: i,
+      profile: s.seats[i]!.profile!,
+      won: s.game!.winner === i,
+      monster: s.seats[i]!.monster,
+      key: `${s.code}:${s.roomId ?? ''}:${s.gameNo ?? 0}`,
+    }));
+  }
+
+  /** Verbuchte Belohnung anzeigen. */
+  setReward(seat: PlayerIndex, reward: Reward): Out[] {
+    const x = this.state.seats[seat];
+    if (!x) return [];
+    x.reward = reward;
+    return this.broadcast([]);
   }
 
   broadcast(events: GameEvent[]): Out[] {

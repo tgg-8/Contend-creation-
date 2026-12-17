@@ -1,12 +1,22 @@
 /** Was ein Gerät sehen darf. Enthält NIE die Lösung. */
 import type { GameState, PlayerIndex, PlayerState, PlayerStats } from './engine';
-import type { AnimalId } from './animals';
+import type { AbilityId, MonsterId } from './monsters';
 import type { PlayerSettings } from './settings';
 
 export interface PublicPlayer {
   name: string;
-  animal: AnimalId;
-  animalName: string;
+  monster: MonsterId;
+  monsterName: string;
+  level: number;
+  hue: number;
+  boss: boolean;
+  bot: boolean;
+  ability: AbilityId | null;
+  /** Ladung der Fähigkeit: charge von every. */
+  charge: number;
+  every: number;
+  thorns: number;
+  stunned: boolean;
   hp: number;
   maxHp: number;
   pos: number;
@@ -40,8 +50,17 @@ export interface GameView {
 function pub(pl: PlayerState): PublicPlayer {
   return {
     name: pl.name,
-    animal: pl.animal,
-    animalName: pl.animalName,
+    monster: pl.monster,
+    monsterName: pl.monsterName,
+    level: pl.level ?? 1,
+    hue: pl.hue ?? 0,
+    boss: !!pl.boss,
+    bot: !!pl.bot,
+    ability: pl.ability?.id ?? null,
+    charge: pl.charge,
+    every: pl.ability?.every ?? 0,
+    thorns: pl.thorns,
+    stunned: pl.stunned,
     hp: pl.hp,
     maxHp: pl.maxHp,
     pos: pl.pos,
