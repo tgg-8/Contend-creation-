@@ -1,5 +1,5 @@
 import { BALANCE, type PresetId } from './balance';
-import { DIFFICULTIES, type Difficulty } from './sudoku';
+import { DIFFICULTIES, type Difficulty } from './grid';
 
 
 export interface PlayerSettings {

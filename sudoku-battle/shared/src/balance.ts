@@ -2,7 +2,7 @@
  * ALLE Balancing-Werte an einem Ort.
  * Werte wurden mit `npm run sim` abgestimmt (Ziel: 10–15 Minuten pro Partie).
  */
-import type { Difficulty } from './sudoku';
+import type { Difficulty } from './grid';
 
 export type TileType =
   | 'start'

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#ffe4ec"/>
+  <g transform="translate(96 96)" stroke="#e7c9d6" stroke-width="6" fill="#fff">
+    <rect width="320" height="320" rx="36"/>
+    <path d="M107 0v320M213 0v320M0 107h320M0 213h320" stroke="#4a3f55" stroke-width="8"/>
+  </g>
+  <text x="149" y="196" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-weight="700" font-size="76" fill="#4a3f55" text-anchor="middle">3</text>
+  <text x="363" y="410" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-weight="700" font-size="76" fill="#a993ff" text-anchor="middle">7</text>
+  <path transform="translate(256 262) scale(13)" d="M0 4.5 C-6.5 0 -4.5 -5.5 0 -2.4 C4.5 -5.5 6.5 0 0 4.5 Z" fill="#ff8fab"/>
+</svg>
