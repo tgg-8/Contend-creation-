@@ -1,10 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { BALANCE } from '../src/balance';
 import { advanceTime, createGame, placeNumber, useHint, type GameState, type PlayerIndex, type PlayerSetup } from '../src/engine';
 import { defaultSettings, applyPreset, sanitizeSettings } from '../src/settings';
 import { viewFor } from '../src/view';
 
 const L = BALANCE.path.tiles.length;
+const HP = BALANCE.settings.defaults.hp;
+const COMEBACK = BALANCE.combat.comeback;
+// Die meisten Tests prüfen Grundwerte ohne Aufholmechanik.
+beforeAll(() => { (BALANCE.combat as { comeback: number }).comeback = 0; });
+afterAll(() => { (BALANCE.combat as { comeback: number }).comeback = COMEBACK; });
 
 function setup(over: Partial<PlayerSetup['settings']> = {}): PlayerSetup {
   return { name: 'A', animal: 'katze', animalName: 'Mochi', settings: { ...defaultSettings(), ...over } };
@@ -34,7 +39,7 @@ describe('richtige Zahl', () => {
     expect(cell).toBeGreaterThanOrEqual(0);
     const ev = placeNumber(g, 0, cell, healTile);
     expect(g.players[0].board[cell]).toBe(healTile);
-    expect(g.players[1].hp).toBe(100 - BALANCE.combat.baseDamage);
+    expect(g.players[1].hp).toBe(HP - BALANCE.combat.baseDamage);
     expect(g.players[0].pos).toBe(healTile);
     expect(ev.map((e) => e.t)).toEqual(['correct', 'attack', 'move', 'tile', 'heal']);
   });
@@ -64,7 +69,7 @@ describe('richtige Zahl', () => {
     const g = game(7, { attack: 200 });
     const healTile = BALANCE.path.tiles.indexOf('heilen');
     placeNumber(g, 0, emptyCell(g, 0, healTile), healTile);
-    expect(g.players[1].hp).toBe(100 - BALANCE.combat.baseDamage * 2);
+    expect(g.players[1].hp).toBe(HP - BALANCE.combat.baseDamage * 2);
   });
 });
 
@@ -123,7 +128,7 @@ describe('Feldeffekte', () => {
 
   it('Extraschaden', () => {
     const { g } = landOnTile('extra');
-    expect(g.players[1].hp).toBe(100 - BALANCE.combat.baseDamage - BALANCE.effects.extraDamage);
+    expect(g.players[1].hp).toBe(HP - BALANCE.combat.baseDamage - BALANCE.effects.extraDamage);
   });
 
   it('Gift tickt nur mit vergehender Spielzeit', () => {
@@ -143,21 +148,21 @@ describe('Feldeffekte', () => {
   it('Schwächung halbiert den nächsten gegnerischen Angriff', () => {
     const { g } = landOnTile('schwaechen');
     expect(g.players[1].weakened).toBe(true);
-    g.players[1].attackMult = 4; // 3*4=12 → halbiert 6
+    g.players[1].attackMult = 4;
     const healTile = BALANCE.path.tiles.indexOf('heilen');
     const before = g.players[0].hp;
     placeNumber(g, 1, emptyCell(g, 1, healTile), healTile);
-    expect(before - g.players[0].hp).toBe(6);
+    expect(before - g.players[0].hp).toBe(Math.round(BALANCE.combat.baseDamage * 4 * BALANCE.effects.weakenFactor));
     expect(g.players[1].weakened).toBe(false);
   });
 
   it('Heilung, aber nie über das Maximum', () => {
     const { g } = landOnTile('heilen');
-    expect(g.players[0].hp).toBe(100);
-    g.players[0].hp = 80;
+    expect(g.players[0].hp).toBe(HP);
+    g.players[0].hp = HP - 20;
     placeAt(g, 0, BALANCE.path.tiles.indexOf('heilen') - 1);
     placeNumber(g, 0, emptyCell(g, 0, 1), 1);
-    expect(g.players[0].hp).toBe(80 + BALANCE.effects.heal);
+    expect(g.players[0].hp).toBe(HP - 20 + BALANCE.effects.heal);
   });
 
   it('Schild fängt Schaden ab', () => {
@@ -165,7 +170,7 @@ describe('Feldeffekte', () => {
     expect(g.players[0].shield).toBe(BALANCE.effects.shield);
     const healTile = BALANCE.path.tiles.indexOf('heilen');
     placeNumber(g, 1, emptyCell(g, 1, healTile), healTile);
-    expect(g.players[0].hp).toBe(100);
+    expect(g.players[0].hp).toBe(HP);
     expect(g.players[0].shield).toBe(BALANCE.effects.shield - BALANCE.combat.baseDamage);
   });
 
@@ -233,6 +238,18 @@ describe('Sudoku gelöst und Sieg', () => {
   });
 });
 
+describe('Aufholmechanik', () => {
+  it('wer schlechter dasteht, macht mehr Schaden', () => {
+    (BALANCE.combat as { comeback: number }).comeback = 1;
+    const g = game();
+    g.players[0].hp = HP / 2; // 50 % Rückstand
+    const healTile = BALANCE.path.tiles.indexOf('heilen');
+    placeNumber(g, 0, emptyCell(g, 0, healTile), healTile);
+    expect(HP - g.players[1].hp).toBe(Math.round(BALANCE.combat.baseDamage * 1.5));
+    (BALANCE.combat as { comeback: number }).comeback = 0;
+  });
+});
+
 describe('Hinweise', () => {
   it('trägt eine richtige Zahl ein, ohne Angriff oder Bewegung; begrenzt', () => {
     const g = game(7, { hints: 1 });
@@ -240,7 +257,7 @@ describe('Hinweise', () => {
     const ev = useHint(g, 0, cell);
     expect(ev[0]).toMatchObject({ t: 'hint', cell });
     expect(g.players[0].board[cell]).toBe(g.players[0].puzzle.solution[cell]);
-    expect(g.players[1].hp).toBe(100);
+    expect(g.players[1].hp).toBe(HP);
     expect(g.players[0].pos).toBe(0);
     expect(useHint(g, 0)).toEqual([]);
   });
@@ -259,7 +276,7 @@ describe('Ansicht für das Gerät', () => {
 
 describe('Einstellungen', () => {
   it('Voreinstellungen geben dem gewählten Spieler Vorteile', () => {
-    const [a, b] = applyPreset('gross', 1, 'schwer');
+    const [a, b] = applyPreset('gross', 1);
     expect(a).toEqual({ ...defaultSettings(), difficulty: 'schwer' });
     expect(b.difficulty).toBe('leicht');
     expect(b.hp).toBeGreaterThan(a.hp);

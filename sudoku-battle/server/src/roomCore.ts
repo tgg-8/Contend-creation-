@@ -176,8 +176,7 @@ export class RoomCore {
         if (s.phase !== 'lobby' || !(msg.preset in BALANCE.presets)) break;
         {
           const favored: PlayerIndex = msg.favored === 1 ? 1 : 0;
-          const strong = s.settings[favored === 0 ? 1 : 0].difficulty;
-          s.settings = applyPreset(msg.preset, favored, strong);
+          s.settings = applyPreset(msg.preset, favored);
           s.preset = { id: msg.preset, favored };
         }
         this.unready();

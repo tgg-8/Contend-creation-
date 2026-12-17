@@ -141,7 +141,9 @@ function attack(g: GameState, from: PlayerIndex, base: number, kind: Extract<Gam
       a.weakened = false;
     }
   }
-  amount = Math.max(1, Math.round(amount));
+  const lead = d.hp / d.maxHp - a.hp / a.maxHp; // > 0: Gegner steht besser da
+  if (lead > 0) amount *= 1 + BALANCE.combat.comeback * lead;
+    amount = Math.max(1, Math.round(amount));
   const blocked = Math.min(d.shield, amount);
   d.shield -= blocked;
   const dealt = amount - blocked;

@@ -42,26 +42,31 @@ export const BALANCE = {
 
   combat: {
     /** Grundschaden pro richtiger Zahl (vor Angriffsstärke). */
-    baseDamage: 3,
+    baseDamage: 2,
     /** Feld rückwärts bei falscher Zahl (ohne Feldeffekt, zählt gegen den Rundenbonus). */
     wrongStepBack: 3,
     /** Volle Runde. */
-    lapBonus: { damage: 14, heal: 10 },
+    lapBonus: { damage: 8, heal: 6 },
     /** Finale-Angriff, wenn ein Sudoku gelöst ist. */
-    finaleDamage: 20,
+    finaleDamage: 12,
+    /**
+     * Aufholmechanik ("Wut"): Schaden × (1 + comeback × Vorsprung des Gegners an Lebenspunkten in %).
+     * 0 = aus. Macht Partien knapper und die Fairness-Stufen weniger empfindlich.
+     */
+    comeback: 1.5,
     /** Start-Feld: kleine Heilung. */
-    startHeal: 3,
+    startHeal: 2,
   },
 
   effects: {
-    extraDamage: 6,
-    poison: { ticks: 5, intervalMs: 2000, damagePerTick: 1 },
+    extraDamage: 4,
+    poison: { ticks: 4, intervalMs: 2000, damagePerTick: 1 },
     /** Faktor für den nächsten Angriff des geschwächten Tiers. */
     weakenFactor: 0.5,
-    heal: 7,
+    heal: 5,
     /** Schild fängt so viele Schadenspunkte ab (stapelt bis maxShield). */
-    shield: 8,
-    maxShield: 20,
+    shield: 5,
+    maxShield: 15,
     doubleFactor: 2,
     /** Überraschungsfeld: Effekt und Gewicht; Werte dort sind stärker. */
     surprise: [
@@ -77,18 +82,21 @@ export const BALANCE = {
 
   /** Grenzen und Standardwerte der Fairness-Einstellungen pro Spieler. */
   settings: {
-    defaults: { difficulty: 'mittel' as Difficulty, hp: 100, attack: 100, hints: 3 },
+    defaults: { difficulty: 'mittel' as Difficulty, hp: 120, attack: 100, hints: 3 },
     hp: { min: 30, max: 300, step: 10 },
     /** Angriffsstärke in Prozent. */
     attack: { min: 50, max: 200, step: 5 },
     hints: { min: 0, max: 10 },
   },
 
-  /** Voreinstellungen: der Vorteil geht an den gewählten Spieler. */
+  /**
+   * Voreinstellungen: der Vorteil geht an den gewählten Spieler.
+   * Abgestimmt per Simulation: stärkere Person spielt "schwer".
+   */
   presets: {
-    ausgeglichen: { label: 'Ausgeglichen', difficultySteps: 0, hpBonus: 0, attackBonus: 0, hintBonus: 0 },
-    leicht: { label: 'Leichter Vorteil', difficultySteps: 1, hpBonus: 20, attackBonus: 15, hintBonus: 2 },
-    gross: { label: 'Großer Vorteil', difficultySteps: 2, hpBonus: 50, attackBonus: 35, hintBonus: 5 },
+    ausgeglichen: { label: 'Ausgeglichen', strongDifficulty: 'mittel' as Difficulty, favoredDifficulty: 'mittel' as Difficulty, hpBonus: 0, attackBonus: 0, hintBonus: 0 },
+    leicht: { label: 'Leichter Vorteil', strongDifficulty: 'schwer' as Difficulty, favoredDifficulty: 'mittel' as Difficulty, hpBonus: 12, attackBonus: 12, hintBonus: 2 },
+    gross: { label: 'Großer Vorteil', strongDifficulty: 'schwer' as Difficulty, favoredDifficulty: 'leicht' as Difficulty, hpBonus: 12, attackBonus: 12, hintBonus: 4 },
   },
 } as const;
 

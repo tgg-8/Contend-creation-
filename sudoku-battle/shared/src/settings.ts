@@ -1,6 +1,7 @@
 import { BALANCE, type PresetId } from './balance';
 import { DIFFICULTIES, type Difficulty } from './sudoku';
 
+
 export interface PlayerSettings {
   difficulty: Difficulty;
   /** Lebenspunkte des Tiers. */
@@ -33,22 +34,13 @@ export function sanitizeSettings(input: unknown): PlayerSettings {
   };
 }
 
-/**
- * Voreinstellung anwenden. `favored` bekommt den Vorteil (bei "ausgeglichen" egal).
- * `baseDifficulty` ist die Schwierigkeit des stärkeren Spielers.
- */
-export function applyPreset(
-  preset: PresetId,
-  favored: 0 | 1,
-  baseDifficulty: Difficulty = BALANCE.settings.defaults.difficulty,
-): [PlayerSettings, PlayerSettings] {
+/** Voreinstellung anwenden. `favored` bekommt den Vorteil (bei "ausgeglichen" egal). */
+export function applyPreset(preset: PresetId, favored: 0 | 1): [PlayerSettings, PlayerSettings] {
   const p = BALANCE.presets[preset];
-  const base: PlayerSettings = { ...defaultSettings(), difficulty: baseDifficulty };
-  const idx = DIFFICULTIES.indexOf(baseDifficulty);
-  const easier = DIFFICULTIES[Math.max(0, idx - p.difficultySteps)];
+  const base: PlayerSettings = { ...defaultSettings(), difficulty: p.strongDifficulty };
   const fav: PlayerSettings = sanitizeSettings({
-    difficulty: easier,
-    hp: base.hp + p.hpBonus,
+    difficulty: p.favoredDifficulty,
+    hp: base.hp + Math.round((base.hp * p.hpBonus) / 100),
     attack: base.attack + p.attackBonus,
     hints: base.hints + p.hintBonus,
   });
