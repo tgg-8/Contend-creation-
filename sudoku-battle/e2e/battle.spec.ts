@@ -131,6 +131,7 @@ test('ganze Partie auf Handy und iPad', async ({ browser }) => {
 
 test('Lösungen stecken nicht im App-Code', async () => {
   const pool = JSON.parse(readFileSync('shared/src/puzzles.json', 'utf8')) as Record<string, { p: string; s: string }[]>;
+  test.skip(!!process.env.E2E_BASE_URL, 'prüft den lokalen Build');
   const js = readdirSync('dist/assets').filter((f) => f.endsWith('.js')).map((f) => readFileSync(`dist/assets/${f}`, 'utf8')).join('');
   for (const list of Object.values(pool)) for (const e of list) expect(js.includes(e.s)).toBe(false);
 });
