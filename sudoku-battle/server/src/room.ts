@@ -1,0 +1,147 @@
+/** Durable Object: ein Raum. Dünne Schicht um RoomCore (WebSockets, Speicher, Wecker). */
+import { DurableObject } from 'cloudflare:workers';
+import { RoomCore, newRoom, STALE_MS, type Out, type RoomState } from './roomCore';
+import { randomSeed } from '../../shared/src/rng';
+import type { PlayerIndex } from '../../shared/src/engine';
+import type { ServerMsg } from '../../shared/src/protocol';
+
+interface Attachment {
+  seat: PlayerIndex | null;
+}
+
+function token(): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export class Room extends DurableObject<Record<string, never>> {
+  private core: RoomCore | null = null;
+
+  constructor(ctx: DurableObjectState, env: Record<string, never>) {
+    super(ctx, env);
+    // Herzschlag der Geräte beantwortet Cloudflare selbst, ohne den Raum aufzuwecken.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    ctx.blockConcurrencyWhile(async () => {
+      const s = await ctx.storage.get<RoomState>('state');
+      if (s) this.core = new RoomCore(s, token, randomSeed);
+    });
+  }
+
+  private async save(): Promise<void> {
+    if (!this.core) return;
+    await this.ctx.storage.put('state', this.core.state);
+    const wake = this.core.nextWakeup(Date.now());
+    if (wake === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(wake);
+  }
+
+  private send(ws: WebSocket, msg: ServerMsg): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      /* Verbindung schon weg */
+    }
+  }
+
+  private deliver(out: Out[], self?: WebSocket): void {
+    for (const o of out) {
+      if (o.to === 'self') {
+        if (self) this.send(self, o.msg);
+        continue;
+      }
+      for (const ws of this.ctx.getWebSockets()) {
+        const a = ws.deserializeAttachment() as Attachment | null;
+        if (a?.seat === o.to) this.send(ws, o.msg);
+      }
+    }
+  }
+
+  private socketsOf(seat: PlayerIndex, except?: WebSocket): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => ws !== except && (ws.deserializeAttachment() as Attachment | null)?.seat === seat);
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/init') {
+      if (this.core) return new Response('exists', { status: 409 });
+      const code = url.searchParams.get('code') ?? '';
+      this.core = new RoomCore(newRoom(code, Date.now()), token, randomSeed);
+      await this.save();
+      return new Response('ok');
+    }
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('Erwartet WebSocket', { status: 426 });
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ seat: null } satisfies Attachment);
+    if (!this.core) {
+      this.send(server, { t: 'error', code: 'unbekannt', message: 'Diesen Raum gibt es nicht (mehr).' });
+      server.close(4004, 'unbekannt');
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    if (!this.core || typeof data !== 'string' || data.length > 2000) return;
+    let msg: { t?: string; token?: string };
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      return;
+    }
+    const now = Date.now();
+    const att = ws.deserializeAttachment() as Attachment;
+    if (msg.t === 'join') {
+      const { seat, out } = this.core.join(typeof msg.token === 'string' ? msg.token : undefined, now);
+      if (seat !== null) {
+        // Ältere Verbindungen desselben Spielers (z. B. vor dem Neuladen) schließen.
+        for (const old of this.socketsOf(seat, ws)) {
+          old.serializeAttachment({ seat: null } satisfies Attachment);
+          try { old.close(4001, 'ersetzt'); } catch { /* egal */ }
+        }
+        ws.serializeAttachment({ seat } satisfies Attachment);
+      }
+      this.deliver(out, ws);
+      if (seat === null) ws.close(4003, 'voll');
+      await this.save();
+      return;
+    }
+    if (att?.seat == null) return;
+    this.deliver(this.core.handle(att.seat, msg, now), ws);
+    await this.save();
+  }
+
+  private async dropped(ws: WebSocket): Promise<void> {
+    const att = ws.deserializeAttachment() as Attachment | null;
+    if (!this.core || att?.seat == null) return;
+    ws.serializeAttachment({ seat: null } satisfies Attachment);
+    if (this.socketsOf(att.seat, ws).length > 0) return;
+    this.deliver(this.core.leave(att.seat, Date.now()));
+    await this.save();
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    await this.dropped(ws);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.dropped(ws);
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.core) return;
+    const now = Date.now();
+    // Geräte, die lange keinen Herzschlag geschickt haben, gelten als getrennt.
+    for (const ws of this.ctx.getWebSockets()) {
+      const last = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+      const att = ws.deserializeAttachment() as Attachment | null;
+      if (att?.seat != null && last && now - last > STALE_MS) {
+        await this.dropped(ws);
+        try { ws.close(4008, 'zeitüberschreitung'); } catch { /* egal */ }
+      }
+    }
+    this.deliver(this.core.wake(now));
+    await this.save();
+  }
+}
