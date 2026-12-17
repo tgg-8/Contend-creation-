@@ -99,3 +99,7 @@ Wer lieber einmal von Hand startet: `python -m pipeline lauf`.
 python -m unittest discover tests     # alle Tests (der Gesamttest braucht ffmpeg)
 ```
 Die Dateien in `pipeline/` sind kommentiert. Die Reihenfolge des Ablaufs steht in `pipeline/verarbeitung.py`.
+
+
+## Sudoku Battle
+Eigenes Projekt im Ordner [`sudoku-battle/`](sudoku-battle/) – Anleitung: [`sudoku-battle/ANLEITUNG.md`](sudoku-battle/ANLEITUNG.md).

@@ -1,6 +1,6 @@
 import { type Rng, shuffle, randInt } from './rng';
 import { BALANCE } from './balance';
-import pool from './puzzles.json';
+import pool from './puzzles.json' with { type: 'json' };
 
 import { PEERS, type Grid, type Difficulty } from './grid';
 export { DIFFICULTIES, peersOf, type Grid, type Difficulty } from './grid';

@@ -24,8 +24,10 @@
 
   // ---------- Layout ----------
   let landscape = $state(false);
+  let short = $state(false);
   function measure() {
     landscape = window.innerWidth > window.innerHeight * 1.15;
+    short = window.innerHeight < 560;
   }
   onMount(() => {
     measure();
@@ -242,7 +244,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="game" class:landscape class:portrait={!landscape}>
+<div class="game" class:landscape class:short class:portrait={!landscape}>
   <div class="side">
     <header class="fighters">
       <Fighter player={game.players[me]} mood={moods[me]} popups={popups[me]} color={COLORS[0]} label={`${game.players[me].name} (du)`} />
@@ -274,7 +276,7 @@
     </div>
 
     {#if landscape}
-      <NumPad layout="grid" {counts} {notesMode} hintsLeft={game.board.hintsLeft} {sound}
+      <NumPad layout={short ? 'row' : 'grid'} {counts} {notesMode} hintsLeft={game.board.hintsLeft} {sound}
         onDigit={digit} onToggleNotes={() => (notesMode = !notesMode)} onErase={erase} onHint={hint} onToggleSound={toggleSound} />
     {/if}
   </div>
@@ -309,7 +311,7 @@
   .game { height: 100dvh; padding: 8px; gap: 8px; max-width: 1400px; margin: 0 auto; }
   .portrait { display: flex; flex-direction: column; max-width: 720px; }
   .landscape { display: grid; grid-template-columns: minmax(280px, 1fr) auto; grid-template-areas: 'side board'; }
-  .landscape .side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+  .landscape .side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; justify-content: space-between; }
   .landscape .boardwrap { grid-area: board; height: calc(100dvh - 16px); width: min(calc(100dvh - 16px), 62vw); }
   .portrait .side { display: contents; }
   .fighters { position: relative; display: flex; align-items: center; gap: 4px; background: white; border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow); }
@@ -320,6 +322,8 @@
   .shot.rtl { left: auto; right: 15%; animation-name: flyback; }
   @keyframes fly { to { left: 80%; transform: rotate(40deg) scale(1.4); } }
   @keyframes flyback { to { right: 80%; transform: rotate(-40deg) scale(1.4); } }
+  .short.landscape .pathbox :global(svg) { max-height: 104px; }
+  .short.landscape .fighters { padding: 4px 8px; }
   .pathbox { background: white; border-radius: var(--radius); padding: 6px 10px 4px; box-shadow: var(--shadow); }
   .progress { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; font-weight: 700; }
   .leave { background: none; color: var(--ink-soft); font-size: 0.75rem; text-decoration: underline; padding: 6px; min-height: 32px; }

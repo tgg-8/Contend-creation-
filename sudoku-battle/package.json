@@ -12,7 +12,8 @@
     "check": "tsc --noEmit -p tsconfig.json",
     "gen-puzzles": "tsx shared/scripts/gen-puzzles.ts",
     "sim": "tsx sim/simulate.ts",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "dev:lan": "npm run build && wrangler dev --ip 0.0.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261216.1",
@@ -25,5 +26,8 @@
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "wrangler": "^4.175.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

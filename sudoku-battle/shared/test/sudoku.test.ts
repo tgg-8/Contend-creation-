@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRng } from '../src/rng';
 import { BALANCE } from '../src/balance';
-import pool from '../src/puzzles.json';
+import pool from '../src/puzzles.json' with { type: 'json' };
 import {
   DIFFICULTIES, countSolutions, generatePuzzle, isValidSolution, parseGrid, pickPuzzle,
   solvableBySingles, solve, transformPuzzle,

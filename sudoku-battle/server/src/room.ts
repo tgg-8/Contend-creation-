@@ -5,6 +5,9 @@ import { randomSeed } from '../../shared/src/rng';
 import type { PlayerIndex } from '../../shared/src/engine';
 import type { ServerMsg } from '../../shared/src/protocol';
 
+/** Unbenutzte Räume werden nach einer Woche gelöscht. */
+const CLEANUP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
 interface Attachment {
   seat: PlayerIndex | null;
 }
@@ -28,12 +31,14 @@ export class Room extends DurableObject<Record<string, never>> {
     });
   }
 
-  private async save(): Promise<void> {
+  /** Speichert den Zustand. `touch` = echte Aktivität (verschiebt das Aufräumen). */
+  private async save(touch = true): Promise<void> {
     if (!this.core) return;
     await this.ctx.storage.put('state', this.core.state);
-    const wake = this.core.nextWakeup(Date.now());
-    if (wake === null) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(wake);
+    const now = Date.now();
+    if (touch) await this.ctx.storage.put('lastActive', now);
+    // Ohne laufendes Spiel: Wecker zum Aufräumen unbenutzter Räume.
+    await this.ctx.storage.setAlarm(this.core.nextWakeup(now) ?? now + CLEANUP_AFTER_MS);
   }
 
   private send(ws: WebSocket, msg: ServerMsg): void {
@@ -132,6 +137,13 @@ export class Room extends DurableObject<Record<string, never>> {
   async alarm(): Promise<void> {
     if (!this.core) return;
     const now = Date.now();
+    const lastActive = (await this.ctx.storage.get<number>('lastActive')) ?? now;
+    if (this.ctx.getWebSockets().length === 0 && this.core.state.phase !== 'playing' && now - lastActive >= CLEANUP_AFTER_MS) {
+      // Eine Woche nichts passiert → Raum samt Speicher löschen.
+      this.core = null;
+      await this.ctx.storage.deleteAll();
+      return;
+    }
     // Geräte, die lange keinen Herzschlag geschickt haben, gelten als getrennt.
     for (const ws of this.ctx.getWebSockets()) {
       const last = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
@@ -142,6 +154,6 @@ export class Room extends DurableObject<Record<string, never>> {
       }
     }
     this.deliver(this.core.wake(now));
-    await this.save();
+    await this.save(false);
   }
 }
