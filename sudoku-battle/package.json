@@ -13,7 +13,8 @@
     "gen-puzzles": "tsx shared/scripts/gen-puzzles.ts",
     "sim": "tsx sim/simulate.ts",
     "deploy": "npm run build && wrangler deploy",
-    "dev:lan": "npm run build && wrangler dev --ip 0.0.0.0"
+    "dev:lan": "npm run build && wrangler dev --ip 0.0.0.0",
+    "deploy:embedded": "npm run build && node scripts/embed-assets.mjs && wrangler deploy -c wrangler.embedded.jsonc"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261216.1",

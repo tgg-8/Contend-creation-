@@ -59,6 +59,10 @@ Die App läuft bei **Cloudflare** im Gratis-Plan. Es wird **keine Kreditkarte** 
    Am Ende steht eine Adresse wie **`https://sudoku-battle.lena-und-tom.workers.dev`** – das ist euer Spiel!
 4. **Später Änderungen veröffentlichen:** einfach wieder `npm run deploy`.
 
+> Aktuell veröffentlicht unter **https://sudoku-battle.sudoku-herzchen.workers.dev**.
+> Falls `npm run deploy` beim Hochladen der Dateien mit „401 Unauthorized“ scheitert (passiert hinter manchen Proxys),
+> nimm `npm run deploy:embedded` – das packt die App direkt in den Worker.
+
 ---
 
 ## Teil D: Auf den Homescreen legen
