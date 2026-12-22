@@ -7,12 +7,21 @@ Eigener Android-Startbildschirm für das Pixel 9 Pro (Kotlin + Jetpack Compose, 
 | Geste | Wirkung |
 |---|---|
 | Nach rechts wischen | App-Liste mit Suche |
+| Nach links wischen oder „Heute“ antippen | Heute-Seite: Checkliste, WHOOP, nächster Wettkampf |
+| Punkt der Checkliste antippen | abhaken (jeden Tag wieder leer) |
+| Punkt auf der Heute-Seite lange drücken | Punkt entfernen |
 | Lange auf freie Fläche drücken | Einstellungen |
 | Favorit antippen / lange drücken | App öffnen / Favorit neu belegen |
 | Bildschirmzeit antippen | Digital Wellbeing öffnen |
 | Termin antippen | Termin im Kalender öffnen |
 | App in der Liste lange drücken | App-Info (z. B. deinstallieren) |
 | Zurück / Home-Geste | zurück zum Startbildschirm |
+
+## Heute-Seite verbinden
+
+Privaten Status-Link der WHOOP-Brücke kopieren, dann Einstellungen → „WHOOP und Wettkämpfe“ antippen.
+Der Link wirkt wie ein Passwort. Er liegt nur auf dem Handy und gehört nie in dieses Repository.
+Die Checkliste ist nur auf dem Handy gespeichert und nicht mit dem Web-Dashboard abgeglichen.
 
 ## Bauen
 
@@ -28,6 +37,7 @@ Oder den Ordner `launcher/` in Android Studio öffnen und auf ▶ drücken.
 
 Alles bleibt auf dem Gerät. Ins Internet gehen nur:
 - die Wetteranfrage an `api.open-meteo.com` (auf ~1 km gerundete Koordinaten),
+- falls verbunden: der Abruf von WHOOP-Werten und Wettkämpfen über deine private Brücke,
 - Suchanfragen, die du selbst antippst (Google, YouTube, Maps, Play Store).
 
 ## Ehrliche Grenzen

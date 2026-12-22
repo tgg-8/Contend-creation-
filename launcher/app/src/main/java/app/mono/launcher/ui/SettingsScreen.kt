@@ -2,9 +2,11 @@ package app.mono.launcher.ui
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings as AndroidSettings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mono.launcher.data.Prefs
 import app.mono.launcher.data.ScreenTime
+import app.mono.launcher.data.TodayStore
+import app.mono.launcher.data.bridgeUrl
 
 /** Mögliche Verzögerungen für Auto-Öffnen; -1 = aus. */
 private val AUTO_OPEN_STEPS = listOf(-1, 0, 150, 300, 500, 800)
@@ -42,6 +46,7 @@ private val AUTO_OPEN_STEPS = listOf(-1, 0, 150, 300, 500, 800)
 @Composable
 fun SettingsScreen(
     prefs: Prefs,
+    store: TodayStore,
     refreshTick: Int,
     onClose: () -> Unit,
     onRequestPermissions: (Array<String>) -> Unit,
@@ -80,6 +85,20 @@ fun SettingsScreen(
             val i = AUTO_OPEN_STEPS.indexOf(s.autoOpenDelayMs)
             prefs.update { it.copy(autoOpenDelayMs = AUTO_OPEN_STEPS[(i + 1) % AUTO_OPEN_STEPS.size]) }
         }
+
+        Section("Heute")
+        SettingRow("Checkliste auf dem Startbildschirm", if (s.homeChecklist) "an" else "aus") {
+            prefs.update { it.copy(homeChecklist = !it.homeChecklist) }
+        }
+        SettingRow("WHOOP und Wettkämpfe", if (store.connected) "verbunden" else "Link einfügen") {
+            // Der private Link kommt aus der Zwischenablage und bleibt nur auf dem Handy.
+            val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+            val url = bridgeUrl(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString())
+            if (url != null) store.connect(url)
+            val msg = if (url != null) "Verbunden" else "Kopiere zuerst deinen privaten Status-Link"
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }
+        if (store.connected) SettingRow("Verbindung trennen", "trennen") { store.disconnect() }
 
         wallpaperSection()
 

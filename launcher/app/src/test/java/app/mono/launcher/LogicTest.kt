@@ -8,11 +8,15 @@ import app.mono.launcher.data.ScreenTime
 import app.mono.launcher.data.ScreenTime.UsageEvent
 import app.mono.launcher.data.Wallpaper
 import app.mono.launcher.data.Weather
+import app.mono.launcher.data.bridgeUrl
+import app.mono.launcher.data.daysUntil
 import app.mono.launcher.data.normalizeForSearch
+import app.mono.launcher.data.parseToday
 import app.mono.launcher.ui.Fmt
 import app.mono.launcher.ui.filterByKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -94,6 +98,36 @@ class LogicTest {
         assertEquals(listOf("YouTube Music"), filterByKey(apps, "mus") { normalizeForSearch(it) })
         assertEquals(apps, filterByKey(apps, "  ") { normalizeForSearch(it) })                    // leer → alle
         assertEquals("cafe", normalizeForSearch("Café"))
+    }
+
+    @Test fun today_parse() {
+        val json = """{"check":["A","B"],"dash":"https://example.com/x","error":null,
+            "races":[{"name":"Alt","start":"2026-01-01","end":"2026-01-02"},{"name":"Zwei","start":"2026-02-10"},
+              {"name":"Eins","place":"Ort","start":"2026-02-01","end":"2026-02-02","steps":[["2026-01-30","Locker"]]}],
+            "days":[{"d":"2026-01-29","rec":65,"sleep":6.61,"hrv":96,"rhr":62,"strain":null,"workouts":[]},
+              {"d":"2026-01-30","rec":null,"sleep":null,"hrv":null,"rhr":null,"strain":null,
+               "workouts":[{"name":"Lauf","min":40,"strain":8.4},{"name":"Dehnen","min":10,"strain":null}]}]}"""
+        val t = LocalDate.of(2026, 1, 30)
+        val i = parseToday(json, t)
+        assertEquals(LocalDate.of(2026, 1, 29), i.night?.date)   // letzte Nacht mit echten Werten
+        assertEquals(65, i.night?.recovery)
+        assertEquals(t, i.load?.date)
+        assertEquals(null, i.load?.dayStrain)                     // fehlend bleibt null, nicht 0
+        assertEquals(null, i.load?.sessions?.get(1)?.strain)
+        assertEquals("Eins", i.race?.name)
+        assertEquals("Locker", i.race?.todayStep)
+        assertEquals(2L, daysUntil(i.race!!.start, t))
+        assertEquals("Zwei", parseToday(json, LocalDate.of(2026, 2, 3)).race?.name)
+        assertEquals(null, parseToday("{}", t).race)
+        assertEquals(listOf("A", "B"), i.defaultChecklist)
+    }
+
+    @Test fun today_bridgeUrl() {
+        val key = "a1".repeat(24)
+        assertEquals("https://x.example.dev/$key/app", bridgeUrl(" https://x.example.dev/$key/status\n"))
+        assertEquals("https://x.example.dev/$key/app", bridgeUrl("https://x.example.dev/$key/mcp"))
+        for (bad in listOf(null, "", "http://x.example.dev/$key/status", "https://x.example.dev/kurz/status", "https://x.example.dev/$key/callback", "Text https://x.example.dev/$key/status"))
+            assertEquals(null, bridgeUrl(bad))
     }
 
     @Test fun weatherGerman() {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -40,6 +41,7 @@ import app.mono.launcher.data.CalendarEvent
 import app.mono.launcher.data.CalendarRepo
 import app.mono.launcher.data.Prefs
 import app.mono.launcher.data.ScreenTime
+import app.mono.launcher.data.TodayStore
 import app.mono.launcher.data.Weather
 import app.mono.launcher.data.WeatherInfo
 import kotlinx.coroutines.Dispatchers
@@ -52,14 +54,16 @@ import java.time.ZoneId
  * Startbildschirm (von oben nach unten): Uhr, Datum, Jahres-/Tagesbalken,
  * Akku + Bildschirmzeit + Wetter, nächster Termin, unten die 5 Favoriten.
  *
- * Gesten: Wischen nach rechts → App-Liste, lange auf freie Fläche drücken → Einstellungen.
+ * Gesten: Wischen nach rechts → App-Liste, nach links → „Heute“, lange auf freie Fläche drücken → Einstellungen.
  */
 @Composable
 fun HomeScreen(
     prefs: Prefs,
+    store: TodayStore,
     favoriteLabels: List<String>,
     refreshTick: Int,
     onOpenDrawer: () -> Unit,
+    onOpenToday: () -> Unit,
     onOpenSettings: () -> Unit,
     onFavoriteClick: (Int) -> Unit,
     onFavoriteLongPress: (Int) -> Unit,
@@ -103,8 +107,12 @@ fun HomeScreen(
         Weather.refresh(context, prefs)?.let { weather = it }
     }
 
+    // Checkliste/WHOOP: höchstens alle 15 Minuten aus dem Netz (Cache in TodayStore).
+    LaunchedEffect(refreshTick, store.connected, now / (15 * 60_000)) { store.refresh() }
+
     val swipeThreshold = with(LocalDensity.current) { 64.dp.toPx() }
     val openDrawer by rememberUpdatedState(onOpenDrawer)
+    val openToday by rememberUpdatedState(onOpenToday)
     val openSettings by rememberUpdatedState(onOpenSettings)
 
     Box(
@@ -116,7 +124,7 @@ fun HomeScreen(
                 var dx = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { dx = 0f },
-                    onDragEnd = { if (dx > swipeThreshold) openDrawer() },
+                    onDragEnd = { if (dx > swipeThreshold) openDrawer() else if (dx < -swipeThreshold) openToday() },
                     onHorizontalDrag = { change, amount -> dx += amount; change.consume() },
                 )
             }
@@ -129,11 +137,13 @@ fun HomeScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 32.dp)
         ) {
-            Spacer(Modifier.height(48.dp))
+            // Mit Checkliste engere Abstände, damit sie zwischen Kopf und Favoriten passt.
+            val compact = settings.homeChecklist
+            Spacer(Modifier.height(if (compact) 16.dp else 48.dp))
             T(Fmt.time(now, german), size = 64.sp, weight = FontWeight.Light, maxLines = 1)
             T(Fmt.date(now, german), size = 20.sp, alpha = 0.9f, maxLines = 1)
 
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(if (compact) 18.dp else 36.dp))
             val (year, day) = progress(now)
             T("Jahr im Gange ${(year * 100).toInt()}%", size = 16.sp)
             T(Fmt.bar(year), size = 16.sp, mono = true, maxLines = 1)
@@ -141,7 +151,7 @@ fun HomeScreen(
             T("Tag im Gange ${(day * 100).toInt()}%", size = 16.sp)
             T(Fmt.bar(day), size = 16.sp, mono = true, maxLines = 1)
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 28.dp))
             Row {
                 if (battery >= 0) T("$battery%", size = 18.sp)
                 Spacer(Modifier.width(16.dp))
@@ -168,18 +178,22 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(Modifier.weight(1f))
+            if (settings.homeChecklist) {
+                val today = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate() }
+                HomeChecklist(store, today, refreshTick, onOpenToday, Modifier.weight(1f).fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+            } else Spacer(Modifier.weight(1f))
 
             // Favoriten unten, gut mit dem Daumen erreichbar.
             favoriteLabels.forEachIndexed { i, label ->
                 T(
                     label, size = 34.sp, maxLines = 1,
                     modifier = Modifier
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = if (compact) 6.dp else 8.dp)
                         .tap(onLongClick = { onFavoriteLongPress(i) }) { onFavoriteClick(i) },
                 )
             }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 40.dp))
         }
     }
 }

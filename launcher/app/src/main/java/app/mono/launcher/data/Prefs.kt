@@ -16,6 +16,7 @@ data class Settings(
     val wallpaperEnabled: Boolean = false,
     val wallpaperDimPercent: Int = 40,      // Abdunklung 0..90 %
     val wallpaperVersion: Long = 0,         // ändert sich bei neuem Bild → neu laden
+    val homeChecklist: Boolean = true,      // Checkliste auf dem Startbildschirm
     val favorites: List<Favorite> = DEFAULT_FAVORITES,
 )
 
@@ -46,6 +47,7 @@ class Prefs(context: Context) {
             wallpaperEnabled = sp.getBoolean("wallpaper_enabled", false),
             wallpaperDimPercent = sp.getInt("wallpaper_dim", 40),
             wallpaperVersion = sp.getLong("wallpaper_version", 0),
+            homeChecklist = sp.getBoolean("home_checklist", true),
             favorites = favs,
         )
     }
@@ -58,6 +60,7 @@ class Prefs(context: Context) {
             putBoolean("wallpaper_enabled", s.wallpaperEnabled)
             putInt("wallpaper_dim", s.wallpaperDimPercent)
             putLong("wallpaper_version", s.wallpaperVersion)
+            putBoolean("home_checklist", s.homeChecklist)
             s.favorites.forEachIndexed { i, f -> putString("fav$i", encodeFavorite(f)) }
         }.apply()
         settings = s

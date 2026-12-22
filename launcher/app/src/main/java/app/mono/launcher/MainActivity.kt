@@ -32,10 +32,12 @@ import app.mono.launcher.data.Favorite
 import app.mono.launcher.data.Prefs
 import app.mono.launcher.data.Search
 import app.mono.launcher.data.SearchItem
+import app.mono.launcher.data.TodayStore
 import app.mono.launcher.ui.Fmt
 import app.mono.launcher.ui.AppDrawer
 import app.mono.launcher.ui.HomeScreen
 import app.mono.launcher.ui.SettingsScreen
+import app.mono.launcher.ui.TodayScreen
 import app.mono.launcher.ui.WallpaperBackground
 import app.mono.launcher.ui.WallpaperSettings
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,7 @@ sealed interface Screen {
     data object Home : Screen
     data object Drawer : Screen
     data object Settings : Screen
+    data object Today : Screen
     data class PickFavorite(val index: Int) : Screen
 }
 
@@ -57,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
     private lateinit var search: Search
+    private lateinit var store: TodayStore
 
     private val screen = mutableStateOf<Screen>(Screen.Home)
     /** Wird bei jedem onResume erhöht → Bildschirmzeit, Termin, Berechtigungen neu lesen. */
@@ -82,6 +86,7 @@ class MainActivity : ComponentActivity() {
         prefs = Prefs(applicationContext)
         repo = AppRepository(applicationContext).also { it.start() }
         search = Search(applicationContext)
+        store = TodayStore(prefs)
 
         // Beim allerersten Start einmal nach Standort (Wetter), Kalender und Kontakten (Suche) fragen.
         if (!prefs.flag("first_permissions")) {
@@ -103,9 +108,11 @@ class MainActivity : ComponentActivity() {
                     when (current) {
                         Screen.Home -> HomeScreen(
                             prefs = prefs,
+                            store = store,
                             favoriteLabels = settings.favorites.map { it.label },
                             refreshTick = tick,
                             onOpenDrawer = { screen.value = Screen.Drawer },
+                            onOpenToday = { screen.value = Screen.Today },
                             onOpenSettings = { screen.value = Screen.Settings },
                             onFavoriteClick = { i -> openFavorite(i) },
                             onFavoriteLongPress = { i -> screen.value = Screen.PickFavorite(i) },
@@ -140,8 +147,16 @@ class MainActivity : ComponentActivity() {
                             onClose = { screen.value = Screen.Home },
                         )
 
+                        Screen.Today -> TodayScreen(
+                            store = store,
+                            refreshTick = tick,
+                            onClose = { screen.value = Screen.Home },
+                            onOpenSettings = { screen.value = Screen.Settings },
+                        )
+
                         Screen.Settings -> SettingsScreen(
                             prefs = prefs,
+                            store = store,
                             refreshTick = tick,
                             onClose = { screen.value = Screen.Home },
                             onRequestPermissions = { askPermissions(*it) },

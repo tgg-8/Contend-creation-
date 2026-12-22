@@ -11,8 +11,8 @@ android {
         applicationId = "app.mono.launcher"
         minSdk = 33          // Android 13+, das Pixel 9 Pro läuft mit Android 15/16
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
@@ -41,4 +41,5 @@ dependencies {
 
     // Nur für die Logik-Tests auf dem PC (landet nicht in der App).
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
