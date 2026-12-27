@@ -30,9 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.mono.launcher.data.AudioNotes
 import app.mono.launcher.data.CheckInWindow
 import app.mono.launcher.data.Entry
@@ -173,7 +177,17 @@ private fun AudioSection(today: LocalDate) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val audio = remember { AudioNotes(context.applicationContext) }
-    DisposableEffect(Unit) { onDispose { audio.close() } }
+    // Im Hintergrund nimmt Android nur Stille auf, deshalb dort sichern und aufhören.
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) audio.close() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); audio.close() }
+    }
+    // Während der Aufnahme darf der Bildschirm nicht ausgehen.
+    val view = LocalView.current
+    val recording = audio.recordingSince != null
+    DisposableEffect(recording) { view.keepScreenOn = recording; onDispose { view.keepScreenOn = false } }
     var deleting by remember { mutableStateOf<File?>(null) }
 
     fun record() { if (!audio.start()) toast(context, "Das Mikrofon ist gerade nicht verfügbar") }

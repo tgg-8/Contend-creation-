@@ -33,7 +33,7 @@ fun drawFoodImage(day: LocalDate, total: FoodDay?, meals: List<Meal>): Bitmap {
         color = Color.WHITE; this.alpha = alpha; textSize = size
         typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
-    val title = paint(56f, bold = true)
+    val title = paint(46f, bold = true)
     val head = paint(40f, bold = true)
     val body = paint(36f)
     val small = paint(30f, 170)
