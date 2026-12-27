@@ -19,6 +19,10 @@ data class Night(val date: LocalDate, val recovery: Int?, val sleepHours: Double
 data class Load(val date: LocalDate, val dayStrain: Double?, val sessions: List<Session>)
 data class Race(val name: String, val place: String, val start: LocalDate, val end: LocalDate, val todayStep: String?)
 
+/** Nährwerte eines Tages aus Yazio. null = Yazio liefert den Wert nicht. Wasser in ml, sonst g bzw. kcal. */
+data class Macros(val kcal: Double?, val protein: Double?, val carbs: Double?, val fat: Double?, val water: Double?)
+data class Food(val date: LocalDate, val logged: Boolean, val eaten: Macros, val goal: Macros)
+
 /** Alles, was die „Heute“-Seite aus der privaten Brücke anzeigt. */
 data class TodayInfo(
     val night: Night?,
@@ -27,6 +31,8 @@ data class TodayInfo(
     val dashboardUrl: String?,
     val defaultChecklist: List<String>,
     val error: String?,
+    val food: Food? = null,
+    val foodError: String? = null,
 )
 
 /** Liest die Antwort der Brücke. Fehlende Werte bleiben null, sie werden nie zu 0. */
@@ -57,13 +63,29 @@ fun parseToday(json: String, today: LocalDate): TodayInfo {
         Race(r.text("name") ?: "Wettkampf", r.text("place") ?: "", start, end, step)
     }.minByOrNull { it.start }
 
+    fun macros(m: JSONObject?) = Macros(m?.num("kcal"), m?.num("protein"), m?.num("carbs"), m?.num("fat"), m?.num("water"))
+    val food = o.optJSONObject("food")?.let { f ->
+        f.day("d")?.let { Food(it, f.optBoolean("logged"), macros(f), macros(f.optJSONObject("goals"))) }
+    }
+
     val check = o.optJSONArray("check")
     return TodayInfo(
         night, load, race,
         dashboardUrl = o.text("dash")?.takeIf { it.startsWith("https://") },
         defaultChecklist = (0 until (check?.length() ?: 0)).mapNotNull { check?.optString(it)?.ifBlank { null } },
         error = o.text("error"),
+        food = food,
+        foodError = o.text("foodError"),
     )
+}
+
+/** Fällt WHOOP oder Yazio aus, bleiben nur für diesen Teil die letzten echten Werte stehen. */
+fun mergeToday(old: String?, new: String): String {
+    val before = old?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return new
+    val o = JSONObject(new)
+    if (!o.isNull("error")) before.optJSONArray("days")?.let { o.put("days", it) }
+    if (!o.isNull("foodError")) before.optJSONObject("food")?.let { o.put("food", it) }
+    return o.toString()
 }
 
 /**
@@ -147,12 +169,10 @@ class TodayStore(private val prefs: Prefs) {
         result.onSuccess { body ->
             val new = parseToday(body, LocalDate.now())
             problem = new.error
-            // Meldet WHOOP einen Fehler, bleiben die letzten echten Werte stehen.
-            if (new.error == null || json == null) {
-                json = body
-                sp.edit().putString("today_json", body).apply()
-            }
-            sp.edit().putLong("today_time", if (new.error == null) System.currentTimeMillis() else 0).apply()
+            val merged = mergeToday(json, body)
+            json = merged
+            sp.edit().putString("today_json", merged)
+                .putLong("today_time", if (new.error == null && new.foodError == null) System.currentTimeMillis() else 0).apply()
             if (!sp.contains("check_items")) saveItems((new.defaultChecklist + items).distinct())
         }.onFailure { problem = if (it is IllegalStateException) it.message else "Keine Verbindung" }
         Unit

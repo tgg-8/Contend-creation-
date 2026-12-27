@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.mono.launcher.data.Food
 import app.mono.launcher.data.Race
 import app.mono.launcher.data.TodayStore
 import app.mono.launcher.data.daysUntil
@@ -182,6 +183,7 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
                 T("Noch nicht verbunden. Zu den Einstellungen", size = 18.sp, modifier = Modifier.padding(vertical = 8.dp).tap(onClick = onOpenSettings))
             } else {
                 info?.race?.let { RaceBlock(it, today) }
+                if (info?.food != null || info?.foodError != null) FoodBlock(info.food, info.foodError, today)
                 Section("WHOOP" + when { loading -> " · lädt"; store.problem != null -> " · ${store.problem}"; else -> "" })
                 val night = info?.night
                 if (night == null) T(if (loading) "Werte kommen gleich." else "Noch keine Werte.", size = 18.sp)
@@ -231,6 +233,39 @@ private fun RaceBlock(race: Race, today: LocalDate) {
     T(race.name + when { n <= 0 -> " läuft"; n == 1L -> " morgen"; else -> " in $n Tagen" }, size = 24.sp)
     T(listOf(if (race.start == race.end) short(race.start) else "${short(race.start)} bis ${short(race.end)}", race.place).filter { it.isNotEmpty() }.joinToString(", "), size = 16.sp, alpha = 0.6f)
     race.todayStep?.let { Spacer(Modifier.height(6.dp)); T("Heute: $it", size = 18.sp) }
+}
+
+/** Ernährung aus Yazio: Protein groß mit Balken, der Rest kompakt. */
+@Composable
+private fun FoodBlock(food: Food?, problem: String?, today: LocalDate) {
+    val day = when (food?.date) { null, today -> "heute"; today.minusDays(1) -> "gestern"; else -> "am ${short(food.date)}" }
+    Section("Ernährung $day" + (problem?.let { " · $it" } ?: ""))
+    if (food == null) { T("Noch keine Werte.", size = 18.sp); return }
+    if (!food.logged) T("Noch kein Essen eingetragen", size = 18.sp)
+    val e = food.eaten
+    val g = food.goal
+    if (food.logged) e.protein?.let { p ->
+        T("Protein ${ofGoal(p, g.protein, "g")}", size = 24.sp, maxLines = 1)
+        g.protein?.takeIf { it > 0 }?.let { T(Fmt.bar((p / it).toFloat()), size = 16.sp, mono = true, maxLines = 1) }
+        Spacer(Modifier.height(8.dp))
+    }
+    @Composable
+    fun line(label: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        T(label, size = 18.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        T(value, size = 18.sp, maxLines = 1)
+    }
+    if (food.logged) {
+        e.kcal?.let { line("Kalorien", ofGoal(it, g.kcal, "kcal")) }
+        e.carbs?.let { line("Kohlenhydrate", ofGoal(it, g.carbs, "g")) }
+        e.fat?.let { line("Fett", ofGoal(it, g.fat, "g")) }
+    }
+    e.water?.let { w -> line("Wasser", dec(w / 1000) + (g.water?.takeIf { it > 0 }?.let { " von ${dec(it / 1000)}" } ?: "") + " l") }
+}
+
+/** „100 von 200 g“, ohne Ziel nur „100 g“. */
+fun ofGoal(value: Double, goal: Double?, unit: String): String {
+    fun n(v: Double) = String.format(Locale.GERMAN, "%,.0f", v)
+    return n(value) + (goal?.takeIf { it > 0 }?.let { " von ${n(it)}" } ?: "") + " " + unit
 }
 
 private fun short(d: LocalDate) = DateTimeFormatter.ofPattern("d.M.", Locale.GERMAN).format(d)

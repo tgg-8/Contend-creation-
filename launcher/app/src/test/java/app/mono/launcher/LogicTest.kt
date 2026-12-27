@@ -10,10 +10,12 @@ import app.mono.launcher.data.Wallpaper
 import app.mono.launcher.data.Weather
 import app.mono.launcher.data.bridgeUrl
 import app.mono.launcher.data.daysUntil
+import app.mono.launcher.data.mergeToday
 import app.mono.launcher.data.normalizeForSearch
 import app.mono.launcher.data.parseToday
 import app.mono.launcher.ui.Fmt
 import app.mono.launcher.ui.filterByKey
+import app.mono.launcher.ui.ofGoal
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -120,6 +122,22 @@ class LogicTest {
         assertEquals("Zwei", parseToday(json, LocalDate.of(2026, 2, 3)).race?.name)
         assertEquals(null, parseToday("{}", t).race)
         assertEquals(listOf("A", "B"), i.defaultChecklist)
+    }
+
+    @Test fun today_food() {
+        val t = LocalDate.of(2026, 1, 30)
+        val ok = """{"days":[{"d":"2026-01-30","rec":70}],"error":null,"foodError":null,
+            "food":{"d":"2026-01-30","logged":true,"kcal":2000.5,"protein":150,"carbs":null,"fat":60,"water":0,"goals":{"kcal":2500,"protein":200}}}"""
+        val f = parseToday(ok, t).food!!
+        assertEquals(150.0, f.eaten.protein); assertEquals(null, f.eaten.carbs); assertEquals(0.0, f.eaten.water); assertEquals(null, f.goal.fat)
+        assertEquals(null, parseToday("{}", t).food)             // alte Brücke ohne Yazio
+        // Fällt ein Dienst aus, bleibt nur dessen alter Wert, der andere wird erneuert.
+        val a = parseToday(mergeToday(ok, """{"days":[{"d":"2026-01-30","rec":71}],"error":null,"food":null,"foodError":"weg"}"""), t)
+        assertEquals(71, a.night?.recovery); assertEquals(150.0, a.food?.eaten?.protein); assertEquals("weg", a.foodError)
+        val b = parseToday(mergeToday(ok, """{"days":[],"error":"weg","foodError":null,"food":{"d":"2026-01-30","logged":true,"protein":160}}"""), t)
+        assertEquals(70, b.night?.recovery); assertEquals(160.0, b.food?.eaten?.protein)
+        assertEquals("1.235 von 2.000 kcal", ofGoal(1234.7, 2000.0, "kcal"))
+        assertEquals("100 g", ofGoal(100.4, null, "g"))
     }
 
     @Test fun today_bridgeUrl() {
