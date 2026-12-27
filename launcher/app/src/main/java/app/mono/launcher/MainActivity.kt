@@ -49,6 +49,7 @@ sealed interface Screen {
     data object Drawer : Screen
     data object Settings : Screen
     data object Today : Screen
+    data object CheckIn : Screen
     data class PickFavorite(val index: Int) : Screen
 }
 
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
                             onOpenDrawer = { screen.value = Screen.Drawer },
                             onOpenToday = { screen.value = Screen.Today },
                             onOpenSettings = { screen.value = Screen.Settings },
+                            onOpenCheckIn = { screen.value = Screen.CheckIn },
                             onFavoriteClick = { i -> openFavorite(i) },
                             onFavoriteLongPress = { i -> screen.value = Screen.PickFavorite(i) },
                             onRequestLocation = { askPermissions(Manifest.permission.ACCESS_COARSE_LOCATION) },
@@ -147,11 +149,12 @@ class MainActivity : ComponentActivity() {
                             onClose = { screen.value = Screen.Home },
                         )
 
-                        Screen.Today -> TodayScreen(
+                        Screen.Today, Screen.CheckIn -> TodayScreen(
                             store = store,
                             refreshTick = tick,
                             onClose = { screen.value = Screen.Home },
                             onOpenSettings = { screen.value = Screen.Settings },
+                            jumpToCheckIn = current == Screen.CheckIn,
                         )
 
                         Screen.Settings -> SettingsScreen(

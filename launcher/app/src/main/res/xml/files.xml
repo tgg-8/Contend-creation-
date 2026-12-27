@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Nur diese zwei Ordner dürfen über „Teilen“ an andere Apps gehen. -->
+    <files-path name="audio" path="audio/" />
+    <cache-path name="essen" path="essen/" />
+</paths>

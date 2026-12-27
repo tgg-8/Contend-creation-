@@ -35,6 +35,7 @@ import app.mono.launcher.data.Prefs
 import app.mono.launcher.data.ScreenTime
 import app.mono.launcher.data.TodayStore
 import app.mono.launcher.data.bridgeUrl
+import app.mono.launcher.data.journalUrl
 
 /** Mögliche Verzögerungen für Auto-Öffnen; -1 = aus. */
 private val AUTO_OPEN_STEPS = listOf(-1, 0, 150, 300, 500, 800)
@@ -90,15 +91,23 @@ fun SettingsScreen(
         SettingRow("Checkliste auf dem Startbildschirm", if (s.homeChecklist) "an" else "aus") {
             prefs.update { it.copy(homeChecklist = !it.homeChecklist) }
         }
-        SettingRow("WHOOP und Wettkämpfe", if (store.connected) "verbunden" else "Link einfügen") {
-            // Der private Link kommt aus der Zwischenablage und bleibt nur auf dem Handy.
-            val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-            val url = bridgeUrl(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString())
+        // Private Links kommen aus der Zwischenablage und bleiben nur auf dem Handy.
+        fun clipboard(): String? = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        SettingRow("WHOOP, Essen und Wettkämpfe", if (store.connected) "verbunden" else "Link einfügen") {
+            val url = bridgeUrl(clipboard())
             if (url != null) store.connect(url)
             val msg = if (url != null) "Verbunden" else "Kopiere zuerst deinen privaten Status-Link"
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
         }
         if (store.connected) SettingRow("Verbindung trennen", "trennen") { store.disconnect() }
+        val journal = store.checkIn
+        SettingRow("Journal (Google Sheet)", if (journal.connected) "verbunden" else "Link einfügen") {
+            val url = journalUrl(clipboard())
+            if (url != null) journal.connect(url)
+            Toast.makeText(context, if (url != null) "Journal verbunden" else "Kopiere zuerst den Link aus deinem Journal-Skript", Toast.LENGTH_LONG).show()
+        }
+        if (journal.connected) SettingRow("Journal trennen", "trennen") { journal.disconnect() }
 
         wallpaperSection()
 

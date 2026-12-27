@@ -30,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +69,7 @@ fun HomeScreen(
     onFavoriteClick: (Int) -> Unit,
     onFavoriteLongPress: (Int) -> Unit,
     onRequestLocation: () -> Unit,
+    onOpenCheckIn: () -> Unit = onOpenToday,
     background: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -109,6 +111,7 @@ fun HomeScreen(
 
     // Checkliste/WHOOP: höchstens alle 15 Minuten aus dem Netz (Cache in TodayStore).
     LaunchedEffect(refreshTick, store.connected, now / (15 * 60_000)) { store.refresh() }
+    LaunchedEffect(refreshTick, store.checkIn.connected, now / (5 * 60_000)) { store.checkIn.refresh() }
 
     val swipeThreshold = with(LocalDensity.current) { 64.dp.toPx() }
     val openDrawer by rememberUpdatedState(onOpenDrawer)
@@ -195,6 +198,18 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(if (compact) 16.dp else 40.dp))
         }
+
+        // Oben rechts: Steht für heute alles im Journal? Antippen öffnet den Check-in.
+        val day = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate() }
+        val open = store.checkIn.open(day).size
+        T(
+            journalHint(open), size = 14.sp, alpha = if (open == 0) 0.5f else 1f, maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .tap(onClick = onOpenCheckIn)
+                .padding(horizontal = 32.dp, vertical = 6.dp),
+        )
     }
 }
 

@@ -3,14 +3,10 @@ package app.mono.launcher.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -85,6 +81,7 @@ fun mergeToday(old: String?, new: String): String {
     val o = JSONObject(new)
     if (!o.isNull("error")) before.optJSONArray("days")?.let { o.put("days", it) }
     if (!o.isNull("foodError")) before.optJSONObject("food")?.let { o.put("food", it) }
+    if (!o.isNull("weekError")) before.optJSONArray("week")?.let { o.put("week", it) }
     return o.toString()
 }
 
@@ -102,6 +99,9 @@ class TodayStore(private val prefs: Prefs) {
     private val sp get() = prefs.raw
     private val lock = Mutex()
 
+    /** Check-in und Journal. */
+    val checkIn = CheckInStore(prefs)
+
     var items by mutableStateOf(readList("check_items") ?: emptyList())
         private set
     var connected by mutableStateOf(sp.contains("bridge_url"))
@@ -113,6 +113,13 @@ class TodayStore(private val prefs: Prefs) {
     private var doneItems by mutableStateOf(readList("check_done")?.toSet() ?: emptySet())
 
     fun info(today: LocalDate): TodayInfo? = json?.let { runCatching { parseToday(it, today) }.getOrNull() }
+
+    fun foodWeek(): Map<LocalDate, FoodDay> = json?.let { runCatching { parseWeek(it) }.getOrNull() }.orEmpty()
+    fun workouts(): Map<LocalDate, List<String>> = json?.let { runCatching { parseWorkouts(it) }.getOrNull() }.orEmpty()
+
+    /** Lebensmittel eines Tages, direkt über die Brücke. Wird nicht gespeichert. */
+    suspend fun meals(day: LocalDate): List<Meal> =
+        parseMeals(httpGet((sp.getString("bridge_url", null) ?: throw IllegalStateException("Nicht verbunden")) + "?day=$day"))
 
     /** Haken gelten nur für ihren Tag. Am nächsten Morgen ist die Liste wieder leer. */
     fun done(today: LocalDate): Set<String> = if (doneDay == today.toString()) doneItems else emptySet()
@@ -152,18 +159,7 @@ class TodayStore(private val prefs: Prefs) {
         val url = sp.getString("bridge_url", null) ?: return@withLock
         val age = System.currentTimeMillis() - sp.getLong("today_time", 0)
         if (!force && json != null && age in 0 until 15 * 60_000L) return@withLock
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val c = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10_000; readTimeout = 20_000; instanceFollowRedirects = false
-                }
-                try {
-                    if (c.responseCode == 404) throw IllegalStateException("Adresse stimmt nicht")
-                    if (c.responseCode != 200) throw IllegalStateException("Server antwortet gerade nicht")
-                    c.inputStream.bufferedReader().use { it.readText() }.also { parseToday(it, LocalDate.now()) }
-                } finally { c.disconnect() }
-            }
-        }
+        val result = runCatching { httpGet(url).also { parseToday(it, LocalDate.now()) } }
         // Während des Ladens getrennt oder neu verbunden: altes Ergebnis verwerfen.
         if (sp.getString("bridge_url", null) != url) return@withLock
         result.onSuccess { body ->
@@ -174,7 +170,10 @@ class TodayStore(private val prefs: Prefs) {
             sp.edit().putString("today_json", merged)
                 .putLong("today_time", if (new.error == null && new.foodError == null) System.currentTimeMillis() else 0).apply()
             if (!sp.contains("check_items")) saveItems((new.defaultChecklist + items).distinct())
-        }.onFailure { problem = if (it is IllegalStateException) it.message else "Keine Verbindung" }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            problem = if (it is IllegalStateException) it.message else "Keine Verbindung"
+        }
         Unit
     }
 

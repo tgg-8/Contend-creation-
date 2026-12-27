@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Kontakte in der Suche -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Sprachaufnahme im Check-in, wird erst beim ersten Aufnehmen gefragt -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Bildschirmzeit: Sonderberechtigung "Nutzungszugriff", wird in den Einstellungen erteilt -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -41,6 +43,8 @@
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.yazio.android" />
+        <package android:name="com.anthropic.claude" />
     </queries>
 
     <application
@@ -70,5 +74,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Gibt nur die Dateien frei, die du selbst über „Teilen“ weitergibst. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/files" />
+        </provider>
     </application>
 </manifest>

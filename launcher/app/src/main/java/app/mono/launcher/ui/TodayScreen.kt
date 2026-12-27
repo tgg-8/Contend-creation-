@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -109,9 +112,9 @@ fun HomeChecklist(store: TodayStore, today: LocalDate, refreshTick: Int, onOpen:
     }
 }
 
-/** „Heute“-Seite: Checkliste, WHOOP und nächster Wettkampf. Wischen nach rechts oder Zurück schließt sie. */
+/** „Heute“-Seite: Checkliste, Essen, WHOOP, nächster Wettkampf und ganz unten der Check-in. Wischen nach rechts oder Zurück schließt sie. */
 @Composable
-fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpenSettings: () -> Unit, jumpToCheckIn: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val close by rememberUpdatedState(onClose)
@@ -124,6 +127,9 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
     var draft by rememberSaveable { mutableStateOf("") }
     var removing by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    var checkInTop by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { if (jumpToCheckIn) { delay(250); scroll.animateScrollTo(checkInTop) } }
 
     BackHandler { if (removing != null) removing = null else onClose() }
     LaunchedEffect(refreshTick, store.connected) { loading = true; try { store.refresh() } finally { loading = false } }
@@ -143,7 +149,7 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 32.dp)
         ) {
             Spacer(Modifier.height(32.dp))
@@ -221,6 +227,8 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
                     })
                 }
             }
+            Spacer(Modifier.onGloballyPositioned { checkInTop = it.positionInParent().y.toInt() })
+            CheckInBlock(store, today)
             Spacer(Modifier.height(48.dp))
         }
     }
