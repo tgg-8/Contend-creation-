@@ -23,7 +23,7 @@ Eigener Android-Startbildschirm für das Pixel 9 Pro (Kotlin + Jetpack Compose, 
 
 Privaten Status-Link der WHOOP-Brücke kopieren, dann Einstellungen → „WHOOP und Wettkämpfe“ antippen.
 Der Link wirkt wie ein Passwort. Er liegt nur auf dem Handy und gehört nie in dieses Repository.
-Die Checkliste ist nur auf dem Handy gespeichert und nicht mit dem Web-Dashboard abgeglichen.
+Die Checkliste liegt auf dem Handy und wird über die private Brücke mit dem Web-Dashboard abgeglichen. Ohne Netz werden Änderungen gemerkt und später nachgereicht.
 
 ## Bauen
 

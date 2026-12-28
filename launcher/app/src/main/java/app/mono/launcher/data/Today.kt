@@ -3,6 +3,10 @@ package app.mono.launcher.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -25,7 +29,6 @@ data class TodayInfo(
     val load: Load?,
     val race: Race?,
     val dashboardUrl: String?,
-    val defaultChecklist: List<String>,
     val error: String?,
     val food: Food? = null,
     val foodError: String? = null,
@@ -64,11 +67,9 @@ fun parseToday(json: String, today: LocalDate): TodayInfo {
         f.day("d")?.let { Food(it, f.optBoolean("logged"), macros(f), macros(f.optJSONObject("goals"))) }
     }
 
-    val check = o.optJSONArray("check")
     return TodayInfo(
         night, load, race,
         dashboardUrl = o.text("dash")?.takeIf { it.startsWith("https://") },
-        defaultChecklist = (0 until (check?.length() ?: 0)).mapNotNull { check?.optString(it)?.ifBlank { null } },
         error = o.text("error"),
         food = food,
         foodError = o.text("foodError"),
@@ -94,10 +95,38 @@ fun bridgeUrl(text: String?): String? =
 
 fun daysUntil(date: LocalDate, today: LocalDate): Long = ChronoUnit.DAYS.between(today, date)
 
-/** Tägliche Checkliste (nur auf dem Handy gespeichert) und zuletzt geladene Werte. */
+/** Gemeinsame Checkliste von Mono und Dashboard: Punkte und die Haken eines Tages. */
+data class SharedList(val items: List<String>, val done: Set<String>)
+
+fun parseList(json: String, today: LocalDate): SharedList {
+    fun JSONArray.strings() = (0 until length()).map(::getString)
+    val o = JSONObject(json)
+    return SharedList(o.getJSONArray("items").strings(), o.getJSONObject("done").optJSONArray(today.toString())?.strings()?.toSet() ?: emptySet())
+}
+
+/** Wendet Änderungen an, die der Server noch nicht kennt. */
+fun SharedList.with(ops: List<JSONObject>, today: LocalDate): SharedList = ops.fold(this) { l, o ->
+    val item = o.getString("item")
+    when (o.getString("op")) {
+        "add" -> if (item in l.items) l else l.copy(items = l.items + item)
+        "remove" -> l.copy(items = l.items - item)
+        else -> if (o.getString("day") != today.toString()) l else l.copy(done = if (o.getBoolean("on")) l.done + item else l.done - item)
+    }
+}
+
+/** Erster Abgleich: eigene Punkte und heutige Haken mitbringen. at = 1 heißt: nichts Neueres überschreiben. */
+fun seedOps(l: SharedList, today: LocalDate): List<JSONObject> =
+    listOf(JSONObject().put("op", "seed").put("items", JSONArray(l.items))) + l.done.map { checkOp(it, true, today, 1) }
+
+private fun checkOp(item: String, on: Boolean, day: LocalDate, at: Long) =
+    JSONObject().put("op", "check").put("day", day.toString()).put("item", item).put("on", on).put("at", at)
+
+/** Tägliche Checkliste, über die private Brücke mit dem Dashboard abgeglichen, und zuletzt geladene Werte. */
 class TodayStore(private val prefs: Prefs) {
     private val sp get() = prefs.raw
     private val lock = Mutex()
+    private val listLock = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Check-in und Journal. */
     val checkIn = CheckInStore(prefs)
@@ -107,6 +136,9 @@ class TodayStore(private val prefs: Prefs) {
     var connected by mutableStateOf(sp.contains("bridge_url"))
         private set
     var problem by mutableStateOf<String?>(null)
+        private set
+    /** Änderungen an der Checkliste, die noch nicht angekommen sind. */
+    var waiting by mutableStateOf(sp.contains("check_queue"))
         private set
     private var json by mutableStateOf(sp.getString("today_json", null))
     private var doneDay by mutableStateOf(sp.getString("check_day", null))
@@ -126,17 +158,63 @@ class TodayStore(private val prefs: Prefs) {
 
     fun toggle(item: String, today: LocalDate) {
         val d = done(today)
-        doneItems = if (item in d) d - item else d + item
+        saveDone(if (item in d) d - item else d + item, today)
+        push(checkOp(item, item !in d, today, System.currentTimeMillis()))
+    }
+
+    private fun saveDone(set: Set<String>, today: LocalDate) {
+        doneItems = set
         doneDay = today.toString()
-        sp.edit().putString("check_day", doneDay).putString("check_done", JSONArray(doneItems.toList()).toString()).apply()
+        sp.edit().putString("check_day", doneDay).putString("check_done", JSONArray(set.toList()).toString()).apply()
     }
 
     fun add(text: String) {
         val t = text.trim().take(60)
-        if (t.isNotEmpty() && t !in items) saveItems(items + t)
+        if (t.isEmpty() || t in items) return
+        saveItems(items + t)
+        push(JSONObject().put("op", "add").put("item", t).put("at", System.currentTimeMillis()))
     }
 
-    fun remove(item: String) = saveItems(items - item)
+    fun remove(item: String) {
+        saveItems(items - item)
+        push(JSONObject().put("op", "remove").put("item", item).put("at", System.currentTimeMillis()))
+    }
+
+    private fun queue(): List<JSONObject> = sp.getString("check_queue", null)
+        ?.let { s -> runCatching { JSONArray(s).let { a -> (0 until a.length()).map(a::getJSONObject) } }.getOrNull() }.orEmpty()
+
+    private fun saveQueue(ops: List<JSONObject>) {
+        waiting = ops.isNotEmpty()
+        sp.edit().apply { if (ops.isEmpty()) remove("check_queue") else putString("check_queue", JSONArray(ops).toString()) }.apply()
+    }
+
+    /** Erst merken, dann senden: Ohne Netz geht die Änderung beim nächsten Abgleich raus. */
+    private fun push(op: JSONObject) {
+        if (!connected) return
+        saveQueue((queue() + op).takeLast(150))
+        scope.launch { if (waiting) sync() }
+    }
+
+    /** Gleicht die Checkliste mit der Brücke ab. Klappt das nicht, bleibt der Stand auf dem Handy. */
+    suspend fun sync() = listLock.withLock {
+        val url = sp.getString("bridge_url", null) ?: return@withLock
+        val sent = queue()
+        val now = LocalDate.now()
+        val ops = if (sp.getBoolean("check_shared", false)) sent else seedOps(SharedList(items, done(now)), now) + sent
+        val body = JSONObject().put("ops", JSONArray(ops)).toString()
+        val result = runCatching { httpPost(url.removeSuffix("/app") + "/list", body).also { parseList(it, now) } }
+        if (sp.getString("bridge_url", null) != url) return@withLock
+        result.onSuccess {
+            val today = LocalDate.now()
+            val rest = queue().let { q -> val old = sent.map(JSONObject::toString).toSet(); q.filter { it.toString() !in old } }
+            val list = parseList(it, today).with(rest, today)
+            saveQueue(rest)
+            saveItems(list.items)
+            saveDone(list.done, today)
+            sp.edit().putBoolean("check_shared", true).apply()
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        Unit
+    }
 
     private fun saveItems(list: List<String>) {
         items = list
@@ -150,8 +228,8 @@ class TodayStore(private val prefs: Prefs) {
     }
 
     fun disconnect() {
-        sp.edit().remove("bridge_url").remove("today_json").remove("today_time").apply()
-        connected = false; json = null; problem = null
+        sp.edit().remove("bridge_url").remove("today_json").remove("today_time").remove("check_queue").remove("check_shared").apply()
+        connected = false; waiting = false; json = null; problem = null
     }
 
     /** Lädt neu, wenn die Werte älter als 15 Minuten sind. Offline bleiben die alten Werte stehen. */
@@ -169,7 +247,6 @@ class TodayStore(private val prefs: Prefs) {
             json = merged
             sp.edit().putString("today_json", merged)
                 .putLong("today_time", if (new.error == null && new.foodError == null) System.currentTimeMillis() else 0).apply()
-            if (!sp.contains("check_items")) saveItems((new.defaultChecklist + items).distinct())
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
             problem = if (it is IllegalStateException) it.message else "Keine Verbindung"

@@ -5,6 +5,7 @@ import android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED
 import android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED
 import android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE
 import app.mono.launcher.data.ScreenTime
+import app.mono.launcher.data.SharedList
 import app.mono.launcher.data.ScreenTime.UsageEvent
 import app.mono.launcher.data.Wallpaper
 import app.mono.launcher.data.Weather
@@ -12,11 +13,15 @@ import app.mono.launcher.data.bridgeUrl
 import app.mono.launcher.data.daysUntil
 import app.mono.launcher.data.mergeToday
 import app.mono.launcher.data.normalizeForSearch
+import app.mono.launcher.data.parseList
 import app.mono.launcher.data.parseToday
+import app.mono.launcher.data.seedOps
+import app.mono.launcher.data.with
 import app.mono.launcher.ui.Fmt
 import app.mono.launcher.ui.filterByKey
 import app.mono.launcher.ui.ofGoal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -121,7 +126,6 @@ class LogicTest {
         assertEquals(2L, daysUntil(i.race!!.start, t))
         assertEquals("Zwei", parseToday(json, LocalDate.of(2026, 2, 3)).race?.name)
         assertEquals(null, parseToday("{}", t).race)
-        assertEquals(listOf("A", "B"), i.defaultChecklist)
     }
 
     @Test fun today_food() {
@@ -138,6 +142,23 @@ class LogicTest {
         assertEquals(70, b.night?.recovery); assertEquals(160.0, b.food?.eaten?.protein)
         assertEquals("1.235 von 2.000 kcal", ofGoal(1234.7, 2000.0, "kcal"))
         assertEquals("100 g", ofGoal(100.4, null, "g"))
+    }
+
+    @Test fun sharedList() {
+        val day = LocalDate.of(2026, 1, 5)
+        val l = parseList("""{"items":["A","B"],"done":{"2026-01-04":["B"],"2026-01-05":["A"]}}""", day)
+        assertEquals(SharedList(listOf("A", "B"), setOf("A")), l)
+        assertEquals(emptySet<String>(), parseList("""{"items":[],"done":{}}""", day).done)
+        assertTrue(runCatching { parseList("""{"error":"x"}""", day) }.isFailure)
+        fun op(s: String) = org.json.JSONObject(s)
+        val ops = listOf(
+            op("""{"op":"check","day":"2026-01-05","item":"A","on":false}"""), op("""{"op":"check","day":"2026-01-05","item":"B","on":true}"""),
+            op("""{"op":"check","day":"2026-01-04","item":"A","on":true}"""), op("""{"op":"add","item":"C"}"""), op("""{"op":"add","item":"C"}"""), op("""{"op":"remove","item":"A"}"""),
+        )
+        assertEquals(SharedList(listOf("B", "C"), setOf("B")), l.with(ops, day))
+        val seed = seedOps(l, day)
+        assertEquals(listOf("seed", "check"), seed.map { it.getString("op") })
+        assertEquals(1L, seed[1].getLong("at"))
     }
 
     @Test fun today_bridgeUrl() {

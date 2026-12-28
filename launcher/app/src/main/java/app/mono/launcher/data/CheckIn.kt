@@ -119,11 +119,18 @@ fun checkInText(today: LocalDate, open: Map<LocalDate, List<Entry>>, tasks: List
 }
 
 /** GET mit kurzer Fehlermeldung. Weiterleitungen nur für Google-Skripte, die ihre Antwort so ausliefern. */
-suspend fun httpGet(url: String, redirects: Boolean = false): String = withContext(Dispatchers.IO) {
+suspend fun httpGet(url: String, redirects: Boolean = false): String = http(url, redirects, null)
+suspend fun httpPost(url: String, json: String): String = http(url, false, json)
+
+private suspend fun http(url: String, redirects: Boolean, json: String?): String = withContext(Dispatchers.IO) {
     val c = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 10_000; readTimeout = 20_000; instanceFollowRedirects = redirects
     }
     try {
+        if (json != null) {
+            c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(json.toByteArray()) }
+        }
         if (c.responseCode == 404) throw IllegalStateException("Adresse stimmt nicht")
         if (c.responseCode != 200) throw IllegalStateException("Server antwortet gerade nicht")
         c.inputStream.bufferedReader().use { it.readText() }

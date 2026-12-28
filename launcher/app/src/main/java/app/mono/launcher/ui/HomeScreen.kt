@@ -111,6 +111,7 @@ fun HomeScreen(
 
     // Checkliste/WHOOP: höchstens alle 15 Minuten aus dem Netz (Cache in TodayStore).
     LaunchedEffect(refreshTick, store.connected, now / (15 * 60_000)) { store.refresh() }
+    LaunchedEffect(refreshTick, store.connected, now / (5 * 60_000)) { store.sync() }
     LaunchedEffect(refreshTick, store.checkIn.connected, now / (5 * 60_000)) { store.checkIn.refresh() }
 
     val swipeThreshold = with(LocalDensity.current) { 64.dp.toPx() }

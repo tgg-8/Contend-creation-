@@ -132,6 +132,7 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
     LaunchedEffect(Unit) { if (jumpToCheckIn) { delay(250); scroll.animateScrollTo(checkInTop) } }
 
     BackHandler { if (removing != null) removing = null else onClose() }
+    LaunchedEffect(refreshTick, store.connected) { store.sync() }
     LaunchedEffect(refreshTick, store.connected) { loading = true; try { store.refresh() } finally { loading = false } }
 
     Box(
@@ -158,7 +159,7 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
                 val n = store.items.count { it in done }
                 Spacer(Modifier.height(8.dp))
                 T(Fmt.bar(n.toFloat() / store.items.size), size = 16.sp, mono = true, maxLines = 1)
-                T("$n von ${store.items.size} erledigt", size = 16.sp, alpha = 0.6f)
+                T("$n von ${store.items.size} erledigt" + if (store.waiting) ", noch nicht abgeglichen" else "", size = 16.sp, alpha = 0.6f)
             }
 
             Spacer(Modifier.height(16.dp))
@@ -218,7 +219,7 @@ fun TodayScreen(store: TodayStore, refreshTick: Int, onClose: () -> Unit, onOpen
                 }
                 Spacer(Modifier.height(20.dp))
                 T("Werte neu laden", size = 18.sp, alpha = if (loading) 0.4f else 1f, modifier = Modifier.padding(vertical = 10.dp).tap {
-                    if (!loading) scope.launch { loading = true; try { store.refresh(force = true) } finally { loading = false } }
+                    if (!loading) scope.launch { loading = true; try { store.sync(); store.refresh(force = true) } finally { loading = false } }
                 })
                 info?.dashboardUrl?.let { url ->
                     T("Ganzes Dashboard öffnen", size = 18.sp, modifier = Modifier.padding(vertical = 10.dp).tap {
